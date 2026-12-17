@@ -57,3 +57,7 @@ Added FFmpeg hard-cut detection, shot IDs and a deterministic timing and same-sh
 ## Issue 1 upload retry safety
 
 Added optional upload idempotency keys to the shared API. SQLite maps each key and source digest to one job using the same transaction that queues it. Offline integration tests cover HTTP replay and conflicts, concurrent retries and reuse after worker restart. Live AWS execution remains pending.
+
+## Issue 1 cue images in the local API
+
+Added nullable cue image URLs to served recipe steps and a job-scoped JPEG route. The offline HTTP test fetches the synthetic cue and verifies null and 404 behavior for unavailable cues. The mocked AWS worker test checks that image lookup returns the actual selected sampled JPEG. Saved evaluation artifacts retain their original schema.

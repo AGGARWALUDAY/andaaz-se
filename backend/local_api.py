@@ -19,7 +19,7 @@ from evaluation.protocol import read
 from evaluation.run_alignment_fixture import run
 
 MAX_BYTES = 150 * 1024 * 1024
-JOB_PATH = re.compile(r"/api/jobs/([0-9a-f]{32})(?:/(recipe|media))?")
+JOB_PATH = re.compile(r"/api/jobs/([0-9a-f]{32})(?:/(recipe|media|cues/([0-9]{1,9})\.jpg))?")
 
 
 class UploadConflict(Exception):
@@ -104,6 +104,14 @@ class Jobs:
                 if output.exists():
                     shutil.rmtree(output)
                 run(output)
+                prediction = read(output / "upstream.json")["prediction"]
+                for timestamp in {step["cue_ms"] for step in prediction["steps"]} - {None}:
+                    subprocess.run(
+                        ["ffmpeg", "-nostdin", "-v", "error", "-ss", str(timestamp / 1000),
+                         "-i", str(output / "fixture.mp4"), "-frames:v", "1",
+                         str(output / f"cue-{timestamp}.jpg")],
+                        check=True, capture_output=True, timeout=15,
+                    )
                 self.set_state(job, "ready")
                 return
             metadata = source_metadata(folder / "source.mp4")
@@ -195,8 +203,49 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_media(folder / ("fixture.mp4" if row["mode"] == "fixture" else "source.mp4"))
         reviewed = folder / "relook.json"
         snapshot = read(reviewed if reviewed.exists() else folder / "upstream.json")
+        recipe = snapshot["prediction"]
+        cues = self.cue_files(folder, row["mode"], recipe)
+        if match[3] is not None:
+            path = cues.get(int(match[3]))
+            if path is None:
+                return self.reply(404, {"error": "not_found"})
+            payload = path.read_bytes()
+            self.send_body_headers(200, "image/jpeg", len(payload))
+            self.wfile.write(payload)
+            return
+        for step in recipe["steps"]:
+            timestamp = step["cue_ms"]
+            step["cue_image_url"] = (
+                f"/api/jobs/{match[1]}/cues/{timestamp}.jpg" if timestamp in cues else None
+            )
         self.reply(200, {"mode": row["mode"], "media_url": f"/api/jobs/{match[1]}/media",
-                         "recipe": snapshot["prediction"], "alignment": snapshot["alignment"]})
+                         "recipe": recipe, "alignment": snapshot["alignment"]})
+
+    @staticmethod
+    def cue_files(folder, mode, recipe):
+        steps = [step for step in recipe["steps"] if step["cue_ms"] is not None]
+        if not steps:
+            return {}
+        if mode == "fixture":
+            candidates = {step["cue_ms"]: folder / f"cue-{step['cue_ms']}.jpg" for step in steps}
+        else:
+            events = read(folder / "events.json")
+            frames = {frame["id"]: frame for frame in events["frames"]}
+            by_action = {}
+            for event in events["visual"]:
+                key = event["cue_frame_id"]
+                if key and re.fullmatch(r"frame-[0-9]{3}", key) and key in frames:
+                    pair = (event["interval"]["start_ms"], frames[key]["timestamp_ms"])
+                    by_action.setdefault(pair, set()).add(key)
+            by_timestamp = {}
+            for step in steps:
+                timestamp = step["cue_ms"]
+                keys = by_action.get((step["action_ms"], timestamp), set())
+                by_timestamp.setdefault(timestamp, set()).update(keys)
+            candidates = {timestamp: folder / f"{next(iter(keys))}.jpg"
+                          for timestamp, keys in by_timestamp.items() if len(keys) == 1}
+        return {timestamp: path for timestamp, path in candidates.items() if path.is_file()}
+
 
     def serve_media(self, path):
         size = path.stat().st_size

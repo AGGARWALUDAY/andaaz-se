@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from backend.aws_adapter import AWSAdapter
-from backend.local_api import Jobs
+from backend.local_api import Handler, Jobs
 from evaluation.protocol import read
 
 
@@ -66,6 +66,11 @@ class AWSAdapterTests(unittest.TestCase):
             steps = snapshot["prediction"]["steps"]
             self.assertEqual([step["cue_ms"] for step in steps], [None, 0, None, None])
             self.assertLess(steps[1]["cue_ms"], steps[1]["action_ms"])
+            files = Handler.cue_files(folder, "upload", snapshot["prediction"])
+            self.assertEqual(files, {0: folder / "frame-001.jpg"})
+            self.assertTrue(files[0].read_bytes().startswith(b"\xff\xd8"))
+            files[0].unlink()
+            self.assertEqual(Handler.cue_files(folder, "upload", snapshot["prediction"]), {})
             self.assertEqual(snapshot["usage"]["model_calls"], 2)
             self.assertEqual(bedrock.converse.call_count, 2)
             self.assertLessEqual(len(read(folder / "events.json")["frames"]), 5)
