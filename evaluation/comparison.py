@@ -7,7 +7,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from evaluation.annotations import Labels
-from evaluation.arms import capture_no_agent
+from evaluation.arms import capture_no_agent, read_relook
 from evaluation.protocol import (
     BaselineCapture, NoAgentCheckpoint, Prediction, Usage, digest, file_hash,
     occurrence, prepare, ratio, read, verify_pack,
@@ -77,15 +77,23 @@ def compare(args):
     gold = Labels.model_validate(read(args.gold))
     if (gold.source_sha256, gold.duration_ms) != (p["source_sha256"], p["duration_ms"]):
         raise ValueError("gold and protocol refer to different recordings")
-    a = BaselineCapture.model_validate(read(args.baseline))
     b = NoAgentCheckpoint.model_validate(read(args.no_agent))
-    if {a.protocol_sha256, b.protocol_sha256} != {fingerprint}:
-        raise ValueError("predictions do not share the frozen protocol")
-    if capture_no_agent(pack=pack, upstream=args.upstream.read_bytes()) != b.model_dump():
+    upstream_bytes = args.upstream.read_bytes()
+    if capture_no_agent(pack, upstream_bytes) != b.model_dump():
         raise ValueError("no-agent capture differs from the pre-relook artifact")
-    usage = a.response.get("usage") or {}
-    a_usage = Usage(elapsed_ms=a.elapsed_ms, model_calls=1, input_tokens=usage.get("inputTokens"),
-                    output_tokens=usage.get("outputTokens"))
+    upstream = json.loads(upstream_bytes)
+    shared = {"no_agent": (b.prediction, b.usage, args.no_agent)}
+    baseline_enabled = args.baseline != Path("-")
+    if baseline_enabled:
+        a = BaselineCapture.model_validate(read(args.baseline))
+        if a.protocol_sha256 != fingerprint:
+            raise ValueError("predictions do not share the frozen protocol")
+        usage = a.response.get("usage") or {}
+        a_usage = Usage(elapsed_ms=a.elapsed_ms, model_calls=1, input_tokens=usage.get("inputTokens"),
+                        output_tokens=usage.get("outputTokens"))
+        shared = {"baseline": (baseline_output(a.response), a_usage, args.baseline), **shared}
+    elif not args.relook:
+        raise ValueError("supply a baseline or use '-' with --relook for a paired comparison")
     report = {"protocol_sha256": fingerprint, "source_sha256": gold.source_sha256,
               "origin": p["origin"], "split": p["split"], "tolerance_ms": p["tolerance_ms"],
               "gold_sha256": file_hash(args.gold), "pipeline_revision": b.pipeline_revision,
@@ -93,16 +101,33 @@ def compare(args):
                                                         "prompt_sha256", "tolerance_ms")]
                                         + [pack["request"]["inferenceConfig"]]),
               "upstream_sha256": b.upstream_sha256, "arms": {}}
-    review_paths = {"baseline": args.baseline_review, "no_agent": args.no_agent_review}
-    if any([args.rubric, *review_paths.values()]) and not all([args.rubric, *review_paths.values()]):
-        raise ValueError("human scoring requires a rubric and both completed reviews")
+    extra = None
+    if bool(args.relook) != bool(args.events):
+        raise ValueError("--relook and --events must be supplied together")
+    if args.relook:
+        snapshot = read(args.relook)
+        prediction, extra_usage, outcomes = read_relook(pack, upstream, snapshot, read(args.events))
+        # Token totals are unknown because the added inspection does not yet expose usage.
+        total = Usage(elapsed_ms=(b.usage.elapsed_ms + extra_usage.elapsed_ms
+                                  if b.usage.elapsed_ms is not None else None),
+                      model_calls=b.usage.model_calls + extra_usage.model_calls,
+                      input_tokens=None, output_tokens=None)
+        shared["relook"] = (prediction, total, args.relook)
+        extra = {"outcomes": outcomes, "added_usage": extra_usage.model_dump()}
+        report["relook_settings_sha256"] = digest(snapshot["relook_settings"])
+    if "alignment_settings" in upstream:
+        report["settings_sha256"] = digest([report["settings_sha256"], upstream["alignment_settings"]])
+    review_paths = {"baseline": args.baseline_review, "no_agent": args.no_agent_review,
+                    "relook": args.relook_review}
+    review_requested = args.rubric or any(review_paths.values())
+    if review_requested and (
+        not args.rubric or {arm for arm, path in review_paths.items() if path} != shared.keys()
+    ):
+        raise ValueError("human scoring requires a rubric and a completed review for every included arm")
     rubric = Rubric.model_validate(read(args.rubric)) if args.rubric else None
     if rubric and rubric.gold_sha256 != report["gold_sha256"]:
         raise ValueError("rubric refers to a different gold file")
-    for name, data, measured, path in [
-        ("baseline", baseline_output(a.response), a_usage, args.baseline),
-        ("no_agent", b.prediction, b.usage, args.no_agent)
-    ]:
+    for name, (data, measured, path) in shared.items():
         counts = score(data, gold, p["tolerance_ms"])
         report["arms"][name] = {"counts": dict(counts), "metrics": rates(counts),
                                 "usage": measured.model_dump(), "capture_sha256": file_hash(path)}
@@ -114,6 +139,8 @@ def compare(args):
             semantics = human_counts(review, rubric, steps, gold, p["tolerance_ms"])
             report["arms"][name]["human"] = {"counts": semantics, "metrics": human_rates(semantics),
                                              "review_sha256": file_hash(review_paths[name])}
+    if extra is not None:
+        report["relook_gain"] = {**extra, "count_delta": count_delta(report["arms"])}
     if rubric:
         report["rubric_sha256"] = file_hash(args.rubric)
         return report
@@ -123,16 +150,26 @@ def compare(args):
     return report
 
 
+def count_delta(arms):
+    before = arms["no_agent"]["counts"]
+    after = arms["relook"]["counts"]
+    return {key: after[key] - before[key]
+            for key in ("correct_links", "wrong_or_duplicate_links", "abstentions", "cue_windows_hit")}
+
+
 def pool(args):
     reports = [read(path) for path in args.reports]
     settings = {(r["origin"], r["split"], r["settings_sha256"], r["pipeline_revision"]) for r in reports}
     if len(settings) != 1 or len({r["source_sha256"] for r in reports}) != len(reports):
         raise ValueError("pool requires unique recordings, the same split, origin and frozen settings")
+    arm_protocols = {(tuple(sorted(r["arms"])), r.get("relook_settings_sha256")) for r in reports}
+    if len(arm_protocols) != 1:
+        raise ValueError("pool requires the same arms and frozen re-look settings")
     reviewed = {"rubric_sha256" in r for r in reports}
     if len(reviewed) != 1:
         raise ValueError("pool reviewed and unreviewed recordings separately")
     arms = {}
-    for arm in ("baseline", "no_agent"):
+    for arm in reports[0]["arms"]:
         counts = Counter()
         for report in reports:
             counts.update(report["arms"][arm]["counts"])
@@ -142,8 +179,16 @@ def pool(args):
             for report in reports:
                 human.update(report["arms"][arm]["human"]["counts"])
             arms[arm]["human"] = {"counts": dict(human), "metrics": human_rates(human)}
-    return {"origin": reports[0]["origin"], "split": reports[0]["split"], "recordings": len(reports),
-            "per_recording": reports, "pooled": arms}
+    pooled = {"origin": reports[0]["origin"], "split": reports[0]["split"], "recordings": len(reports),
+              "per_recording": reports, "pooled": arms}
+    if "relook" in arms:
+        outcomes = Counter()
+        for report in reports:
+            outcomes.update(report["relook_gain"]["outcomes"])
+        pooled["relook_gain"] = {"count_delta": count_delta(arms), "outcomes": dict(outcomes),
+                                "added_model_calls": sum(r["relook_gain"]["added_usage"]["model_calls"] for r in reports),
+                                "added_elapsed_ms": sum(r["relook_gain"]["added_usage"]["elapsed_ms"] for r in reports)}
+    return pooled
 
 
 def main():
@@ -160,7 +205,7 @@ def main():
     comp = commands.add_parser("compare")
     for name in ("pack", "gold", "baseline", "no_agent", "upstream"):
         comp.add_argument(name, type=Path)
-    for flag in ("rubric", "baseline-review", "no-agent-review"):
+    for flag in ("rubric", "baseline-review", "no-agent-review", "relook", "relook-review", "events"):
         comp.add_argument("--" + flag, type=Path)
     branch = commands.add_parser("no-agent")
     branch.add_argument("pack", type=Path)

@@ -81,7 +81,7 @@ async def review_event(model, inspect, speech, candidates, duration_ms, existing
         return {"status": "inspected", "observations": [r.model_dump() for r in observations.values()]}
 
     @tool
-    def submit_review(outcome: Literal["propose", "abstain"], visual_id: str = "",
+    async def submit_review(outcome: Literal["propose", "abstain"], visual_id: str = "",
                       frame_ids: list[str] | None = None) -> dict:
         """Submit one proposal citing inspected frames, or abstain when ambiguity remains."""
         nonlocal submitted, proposal

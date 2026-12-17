@@ -1,4 +1,3 @@
-import asyncio
 import json
 import subprocess
 import sys
@@ -22,6 +21,9 @@ class ScriptedModel(BedrockModel):
             region_name="ap-south-1", aws_access_key_id="offline", aws_secret_access_key="offline"))
         self.responses = iter(responses)
         self.turns = []
+
+    async def count_tokens(self, *args, **kwargs):
+        return 0
 
     async def stream(self, messages, *args, **kwargs):
         self.turns.append(json.loads(json.dumps(messages)))
@@ -110,7 +112,7 @@ class ReLookTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(case=name):
                 result, _, _ = await self.exercise(responses, second_ingredient=second)
-                report = await asyncio.to_thread(self.compare_fixture, name, result)
+                report = self.compare_fixture(name, result)
                 self.assertEqual(report["origin"], "fixture")
                 self.assertEqual(report["arms"]["no_agent"]["counts"]["correct_links"], 3)
                 self.assertEqual(report["arms"]["relook"]["counts"]["correct_links"], 3 + expected)
@@ -137,6 +139,13 @@ class ReLookTests(unittest.IsolatedAsyncioTestCase):
                    "--relook", str(capture_path), "--events", str(folder / "events.json")]
         subprocess.run([*command, "--out", str(report_path)], check=True)
         subprocess.run([*base, "pool", str(report_path), "--out", str(folder / f"{name}-pool.json")], check=True)
+        baseline = folder / f"{name}-baseline.json"
+        baseline.write_text(json.dumps({"arm": "baseline", "protocol_sha256": self.pack["protocol_sha256"],
+                                        "elapsed_ms": None, "response": {"stopReason": "max_tokens"}}))
+        command[6] = str(baseline)
+        three_arm = folder / f"{name}-three-arm.json"
+        subprocess.run([*command, "--out", str(three_arm)], check=True)
+        self.assertEqual(set(read(three_arm)["arms"]), {"baseline", "no_agent", "relook"})
         result["prediction"]["links"] = []
         capture_path.write_text(json.dumps(result))
         rejected = subprocess.run([*command, "--out", str(folder / f"{name}-invalid.json")],

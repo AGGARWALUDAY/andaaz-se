@@ -88,3 +88,20 @@ uv run --locked python -m unittest discover -s tests -p test_relook.py -v
 The fixture drives the installed Strands agent loop with scripted model events. The real tool callbacks inspect two synthetic carrot candidates. Both remain plausible, so the re-look result records an abstention and the prediction stays identical to the no-agent arm. The validation test also submits a forced choice with those same observations, then repeats with distinguishing evidence.
 
 The asynchronous `backend.relook.run_relook` entry point takes the frozen pack and extracted events, an explicit Strands model and a session-bound inspector. The inspector receives time bounds, sampling interval, allowed visual IDs and a frame ceiling. It must return direct observations with new frame IDs and source times. The caller owns authorization, source-specific extraction and the provider retry and timeout configuration. The re-look snapshot records inspection calls, model turn counts, outcomes and elapsed time. Live dense extraction and Bedrock execution remain separate integration work.
+
+## Score the re-look arm
+
+Save the result of `run_relook` as `relook.json` and retain the original `events.json`. Supply both files to the existing compare command:
+
+```sh
+uv run --locked python -m evaluation.comparison compare "$CLIP_DIR/pack.json" \
+  "$CLIP_DIR/labels.json" "$CLIP_DIR/baseline.json" "$CLIP_DIR/no-agent.json" \
+  "$CLIP_DIR/upstream.json" --relook "$CLIP_DIR/relook.json" \
+  --events "$CLIP_DIR/events.json" --out "$CLIP_DIR/three-arm-report.json"
+```
+
+Use `-` in the baseline position for a paired no-agent/re-look report when there is no baseline capture. The evaluator reconstructs the upstream snapshot from the frozen events, verifies the branch fingerprint, and rebuilds the re-look projection from the recorded resolutions. This provides an artifact consistency check. Review the underlying frames when assessing whether a resolution is correct.
+
+The report includes both arms' scores, net changes in correct links, wrong or duplicate links, abstentions and cue windows hit, and the added review counts, model calls and elapsed time. Token totals for the added work remain unknown. For human scoring, pass a review for every included arm, including `--relook-review`. Pool only reports that use the same arms and frozen settings. The two synthetic carrot variants reuse the same carrier recording and should be inspected as separate scenarios.
+
+Run `uv run --locked python -m unittest discover -s tests -p test_relook.py -v` to exercise the paired and three-arm scoring paths offline.

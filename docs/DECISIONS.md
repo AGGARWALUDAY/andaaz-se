@@ -67,3 +67,7 @@ Use compatible normalized action and ingredient labels to generate candidates wi
 ## Bounded Strands re-look
 
 Give the agent one uncertain speech event and its candidates per invocation. Two typed tools inspect a fixed source window and submit a proposal or abstention. Validate proposals outside the agent. A proposal needs inspected, source-timed evidence for the chosen ingredient and evidence that contradicts each rival. Keep the pre-relook prediction when these conditions fail. Use the installed SDK's invocation limits and application guards for time, calls, rounds and frames. The initial validator resolves ingredient ambiguity only. Repeated, equally plausible occurrences stay unresolved.
+
+## Paired re-look scoring
+
+Bind the re-look snapshot to the canonical pre-relook hash and unchanged extraction metadata. Rebuild both projections from the saved source events and recorded resolutions before scoring. Keep baseline optional for the paired ablation so a missing baseline can stay absent. Group pooled reports by arm set and re-look settings. Report agent decisions separately from changes in correct and wrong links so a validated proposal still needs ground-truth scoring.
