@@ -1,5 +1,6 @@
 """Loopback job API with a durable queue and a single local worker."""
 import argparse
+import hashlib
 import json
 import logging
 import re
@@ -21,6 +22,10 @@ MAX_BYTES = 150 * 1024 * 1024
 JOB_PATH = re.compile(r"/api/jobs/([0-9a-f]{32})(?:/(recipe|media))?")
 
 
+class UploadConflict(Exception):
+    """An upload key was reused for different bytes."""
+
+
 class Jobs:
     def __init__(self, root, adapter=None):
         self.root = root
@@ -31,15 +36,18 @@ class Jobs:
         with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY, mode TEXT NOT NULL, status TEXT NOT NULL, error TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS upload_keys (
+                key TEXT PRIMARY KEY, digest TEXT NOT NULL, job_id TEXT NOT NULL)""")
             db.execute("UPDATE jobs SET status = 'queued' WHERE status = 'processing'")
             pending = db.execute("SELECT id, mode FROM jobs WHERE status = 'queued'").fetchall()
         for job, mode in pending:
             self.pool.submit(self.process, job, mode)
 
-    def create(self, mode, source=None, length=0):
+    def create(self, mode, source=None, length=0, upload_key=None):
         job = uuid.uuid4().hex
         folder = self.root / job
         folder.mkdir(mode=0o700)
+        digest = hashlib.sha256() if upload_key is not None else None
         if source is not None:
             try:
                 with (folder / "source.mp4").open("xb") as target:
@@ -48,12 +56,32 @@ class Jobs:
                         if not chunk:
                             raise ValueError("incomplete upload")
                         target.write(chunk)
+                        if digest is not None:
+                            digest.update(chunk)
                         length -= len(chunk)
             except (OSError, ValueError):
                 shutil.rmtree(folder)
                 raise
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.execute("INSERT INTO jobs VALUES (?, ?, 'queued', NULL)", (job, mode))
+        existing = None
+        try:
+            with closing(sqlite3.connect(self.db)) as db, db:
+                if digest is not None:
+                    fingerprint = digest.hexdigest()
+                    inserted = db.execute("INSERT OR IGNORE INTO upload_keys VALUES (?, ?, ?)",
+                                          (upload_key, fingerprint, job))
+                    if not inserted.rowcount:
+                        existing = db.execute("SELECT digest, job_id FROM upload_keys WHERE key = ?",
+                                              (upload_key,)).fetchone()
+                if existing is None:
+                    db.execute("INSERT INTO jobs VALUES (?, ?, 'queued', NULL)", (job, mode))
+        except sqlite3.Error:
+            shutil.rmtree(folder)
+            raise
+        if existing is not None:
+            shutil.rmtree(folder)
+            if existing[0] != fingerprint:
+                raise UploadConflict()
+            return existing[1]
         self.pool.submit(self.process, job, mode)
         return job
 
@@ -135,8 +163,13 @@ class Handler(BaseHTTPRequestHandler):
             size = int(length)
             if not 0 < size <= MAX_BYTES:
                 return self.reply(413, {"error": "upload_size_limit"})
+            key = self.headers.get("Idempotency-Key")
+            if key is not None and not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
+                return self.reply(400, {"error": "invalid_idempotency_key"})
             try:
-                job = self.server.jobs.create("upload", self.rfile, size)
+                job = self.server.jobs.create("upload", self.rfile, size, upload_key=key)
+            except UploadConflict:
+                return self.reply(409, {"error": "idempotency_key_conflict"})
             except (ValueError, TimeoutError):
                 return self.reply(400, {"error": "incomplete_upload"})
         else:

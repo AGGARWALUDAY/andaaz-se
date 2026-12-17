@@ -1,14 +1,16 @@
+import io
 import json
 import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from backend.local_api import Handler, Jobs
+from backend.local_api import Handler, Jobs, UploadConflict
 
 
 class LocalApiTests(unittest.TestCase):
@@ -51,7 +53,37 @@ class LocalApiTests(unittest.TestCase):
                         url = json.loads(payload)["status_url"]
                         self.assertEqual(wait(url)["error"], "invalid_media")
                         self.assertEqual(request("GET", url + "/recipe")[0], 409)
+                        headers = {"Content-Type": "video/mp4", "Idempotency-Key": "fixture-attempt"}
+                        status, first = request("POST", "/api/jobs", b"same payload", headers)
+                        self.assertEqual(status, 202)
+                        self.assertEqual(request("POST", "/api/jobs", b"same payload", headers), (202, first))
+                        self.assertEqual(request("POST", "/api/jobs", b"different payload", headers)[0], 409)
                 finally:
                     server.shutdown()
                     thread.join()
                     server.jobs.pool.shutdown()
+
+
+    def test_upload_key_survives_concurrency_and_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jobs = Jobs(root)
+
+            def submit(store, content=b"fixture"):
+                return store.create("upload", io.BytesIO(content), len(content), upload_key="retry")
+
+            try:
+                with ThreadPoolExecutor(2) as callers:
+                    first, second = list(callers.map(submit, [jobs, jobs]))
+                self.assertEqual(first, second)
+                self.assertEqual(len([path for path in root.iterdir() if path.is_dir()]), 1)
+            finally:
+                jobs.pool.shutdown()
+
+            restarted = Jobs(root)
+            try:
+                self.assertEqual(submit(restarted), first)
+                with self.assertRaises(UploadConflict):
+                    submit(restarted, b"other")
+            finally:
+                restarted.pool.shutdown()

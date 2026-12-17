@@ -16,7 +16,7 @@ The service listens on `127.0.0.1:8765`. Run one process per data directory. The
 | `GET /api/jobs/{id}/recipe` | A ready job returns `mode`, `media_url`, `recipe` and `alignment`. Recipe follows `evaluation.protocol.Prediction`. A non-ready job returns 409. |
 | `GET /api/jobs/{id}/media` | Ready source MP4 with support for a single forward byte range. |
 
-Each POST queues a new job. Avoid automatic POST retries at this stage. Unknown job IDs return 404. Error responses use `{"error":"code"}`.
+For upload retries, generate an `Idempotency-Key` per intended job (for example a UUID). Send the same key with the same MP4 bytes on every retry. The API returns the original job ID with 202, even after restart. Different bytes with the same key return 409 `idempotency_key_conflict`. Uploads without a key and fixture requests create separate jobs. Unknown job IDs return 404. Error responses use `{"error":"code"}`.
 
 Render the `fixture` mode as synthetic. Its blank MP4 carries the playback clock for authored timestamps. Recipe steps expose independently nullable `speech_ms`, `action_ms`, `cue_ms` and `cue_description`. Convert milliseconds to seconds when setting the player's `currentTime`. Match decisions are in `alignment`, including `uncertain_match`. The fixture worker writes the evaluator's `events.json`, `upstream.json`, `no-agent.json` and `report.json` into `private/local-api/{id}/fixture/`.
 
