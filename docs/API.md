@@ -47,3 +47,7 @@ The private job folder contains `baseline.json` (or `baseline-error.json` for a 
 ### Pre-action cues
 
 The AWS worker detects hard cuts locally with FFmpeg and supplies shot IDs with the sampled frames. A model-proposed cue survives only if its frame is in the action's batch and shot, strictly earlier than the observed action, and no more than two seconds away. Frames with missing or ambiguous visual evidence can leave the cue null. Hard-cut detection and coarse sampling can miss transitions. Validate the selected state on real footage before presenting cue quality claims.
+
+### Cue images for the recipe UI
+
+Every recipe step returned over HTTP has a nullable `cue_image_url`. Render it directly as an image source when present and use `cue_description` as the alt text. Keep `cue_ms` for seeking in the original video. The relative URL uses the same `/api` development proxy as playback. The API serves only selected cues for that ready job, as JPEG with `Cache-Control: no-store`. Missing images return 404 and have a null URL in the recipe. Recreate older fixture jobs to generate their synthetic JPEGs. Saved evaluator predictions keep their existing schema.
