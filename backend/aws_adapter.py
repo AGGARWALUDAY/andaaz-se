@@ -2,7 +2,6 @@
 import asyncio
 import json
 import tempfile
-import re
 import subprocess
 import time
 from pathlib import Path
@@ -10,6 +9,7 @@ from types import SimpleNamespace
 
 from botocore.exceptions import BotoCoreError, ClientError
 
+from backend.cues import PTS, batch_frames, cue_allowed, detect_cuts
 from backend.no_agent import Speech, Visual, build_snapshot
 from backend.relook import INSPECTION_MARGIN_MS, run_relook
 from evaluation.arms import capture_baseline, capture_no_agent
@@ -35,7 +35,7 @@ def sample_frames(source, folder, step_seconds, *, window=None, ceiling=60):
          "-fps_mode", "vfr", "-frames:v", str(ceiling), "-y", str(pattern)],
         capture_output=True, text=True, check=True, timeout=90,
     )
-    times = re.findall(r"\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:([\d.eE+-]+)", result.stderr)
+    times = PTS.findall(result.stderr)
     paths = sorted(folder.glob("frame-*.jpg"))
     if len(times) != len(paths) or (not paths and window is None):
         raise ProcessingError("frame_extraction_failed")
@@ -171,27 +171,35 @@ class AWSAdapter:
             "Use that segment's interval for timestamps. Use add, stir, roast or simmer where applicable. "
             "Mark negation and conditional language.", Speech.model_json_schema(),
             [{"text": json.dumps(transcript, ensure_ascii=False)}])]
+        cuts = detect_cuts(source)
         frames, visual = [], []
         for offset in range(0, len(samples), 5):
             batch = samples[offset:offset + 5]
             content = []
+            indexed = batch_frames(batch, cuts)
+            frames.extend(indexed.values())
             for frame_id, timestamp, path in batch:
-                # Each image is isolated for cue validation until shot detection exists.
-                frames.append({"id": frame_id, "timestamp_ms": timestamp, "shot": frame_id})
-                content.extend([{"text": f"{frame_id} at {timestamp} ms"},
+                content.extend([{"text": f"{frame_id} at {timestamp} ms, {indexed[frame_id]['shot']}"},
                                 {"image": {"format": "jpeg", "source": {"bytes": path.read_bytes()}}}])
             ids = dict((frame_id, ms) for frame_id, ms, _ in batch)
             for row in ask(f"vision-{offset}", "Identify only visibly occurring cooking actions. Each row must "
                            "use one supplied frame_id and both interval bounds must equal that frame time. "
-                           "Use add, stir, roast or simmer where applicable. Leave cues null. "
+                           "Use add, stir, roast or simmer where applicable. For a visible addition or transition, "
+                           "choose a cue_frame_id only from this batch, in the same shot and up to 2000 ms earlier. "
+                           "It must visibly show the relevant state before the action has begun. "
+                           "Describe only that state in cue_description. If unclear, leave both fields null. "
                            "Descriptions must be short and contain no quantities, durations or temperatures.",
                            Visual.model_json_schema(), content):
                 event = Visual.model_validate(row)
                 timestamp = ids.get(event.frame_id)
                 if timestamp is None:
                     raise ProcessingError("invalid_visual_reference")
+                cue = indexed.get(event.cue_frame_id)
+                keep_cue = bool(event.cue_description and cue_allowed(indexed[event.frame_id], cue))
                 visual.append(event.model_copy(update={
-                    "id": f"v{len(visual) + 1}", "cue_frame_id": None, "cue_description": None,
+                    "id": f"v{len(visual) + 1}",
+                    "cue_frame_id": event.cue_frame_id if keep_cue else None,
+                    "cue_description": event.cue_description if keep_cue else None,
                     "interval": event.interval.model_copy(update={"start_ms": timestamp, "end_ms": timestamp}),
                 }).model_dump())
         if not visual and not speech:

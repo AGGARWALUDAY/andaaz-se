@@ -16,8 +16,11 @@ class AWSAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "input.mp4"
-            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=48x48:r=10",
-                            "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1",
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=48x48:r=10:d=1",
+                            "-f", "lavfi", "-i", "color=white:s=48x48:r=10:d=1",
+                            "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono",
+                            "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+                            "-map", "[v]", "-map", "2:a", "-t", "2",
                             "-c:v", "mpeg4", "-c:a", "aac", str(source)], check=True)
             s3, transcribe, bedrock = Mock(), Mock(), Mock()
             s3.get_object.return_value = {"Body": io.BytesIO(json.dumps({"results": {"items": [
@@ -36,6 +39,11 @@ class AWSAdapterTests(unittest.TestCase):
                         if len(content) == 2 else
                         [{"id": "addition", "frame_id": "frame-001", "description": "Add milk",
                           "interval": {"start_ms": 0, "end_ms": 0}, "action": "add", "ingredient": "milk"}])
+                if len(content) > 2:
+                    for action, cue in [("frame-002", "frame-001"), ("frame-003", "frame-004"),
+                                        ("frame-004", "frame-002")]:
+                        rows.append(dict(rows[0], frame_id=action, cue_frame_id=cue,
+                                         cue_description="Visible state before adding"))
                 return {"stopReason": "end_turn", "output": {"message": {"content": [{"text": json.dumps(rows)}]}},
                         "usage": {"inputTokens": 10, "outputTokens": 5}}
 
@@ -49,7 +57,15 @@ class AWSAdapterTests(unittest.TestCase):
             self.assertEqual(jobs.get(job)["status"], "ready")
             folder = jobs.root / job
             snapshot = read(folder / "upstream.json")
-            self.assertEqual(snapshot["prediction"]["links"], [{"speech_ms": 0, "action_ms": 0}])
+            events = read(folder / "events.json")
+            frames = {frame["id"]: frame for frame in events["frames"]}
+            self.assertEqual(frames["frame-001"]["shot"], frames["frame-002"]["shot"])
+            self.assertNotEqual(frames["frame-002"]["shot"], frames["frame-004"]["shot"])
+            self.assertEqual([event["cue_frame_id"] for event in events["visual"]],
+                             [None, "frame-001", None, None])
+            steps = snapshot["prediction"]["steps"]
+            self.assertEqual([step["cue_ms"] for step in steps], [None, 0, None, None])
+            self.assertLess(steps[1]["cue_ms"], steps[1]["action_ms"])
             self.assertEqual(snapshot["usage"]["model_calls"], 2)
             self.assertEqual(bedrock.converse.call_count, 2)
             self.assertLessEqual(len(read(folder / "events.json")["frames"]), 5)
