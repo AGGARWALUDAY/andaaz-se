@@ -14,4 +14,6 @@ Started the fresh local repository at approximately 12:36 IST. The verified kick
 
 **Live gate open.** The workspace contains no supplied cooking recording or gold labels. AWS identity, private bucket/prefix, usage and out-of-pocket caps, approved processing geography and consent scope are pending. No service calls, model outputs, baseline predictions, AWS usage measurements or benchmark scores have been recorded.
 
+**Clean-checkout verification.** Tested revision `23adb48` in a fresh local clone using `UV_CACHE_DIR=/tmp/andaaz-m0-uv uv sync --locked --offline --python 3.12` followed by the offline test command above. All four tests passed with the locally cached packages.
+
 **Next action.** Once a consented recording is supplied, prepare and check development annotations using the [README](../README.md). This can proceed independently of AWS access. With authorized access and a budget, verify identity and the chosen profile, then run private S3, Hindi batch transcription, Nova image/video, a Strands tool round-trip and the single-prompt baseline. Preserve private raw outputs and record redacted references, actual timings and measured usage here.
