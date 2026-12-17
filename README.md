@@ -45,3 +45,7 @@ The check validates file identity, timing bounds, cue ordering and links. The re
 ## Project references
 
 The [master plan](docs/MASTER_PLAN.md) and the early entries in the [decision record](docs/DECISIONS.md) are pre-event planning materials. Implementation began on 17 December 2026 after the opening. Codex assisted with the M0 environment, annotation helper, checks and documentation.
+
+## Compare the baseline and the no-agent pipeline
+
+The [evaluation guide](evaluation/README.md) covers frozen input preparation, capture of both arms, offline scoring, human review and pooling across recordings. The test suite exercises both paths with synthetic fixtures.

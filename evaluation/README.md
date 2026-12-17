@@ -1,0 +1,61 @@
+# Baseline and no-agent evaluation
+
+All commands below run offline from the repository root. The integration test builds a temporary synthetic MP4, prepares the real request shape, uses a botocore stub with deliberately authored fixture text, freezes a fixture checkpoint, scores both arms and verifies repeatability. Run it with the rest of the suite:
+
+```sh
+uv run --locked python -m unittest discover -s tests -v
+```
+
+## Freeze the inputs
+
+Keep each recording and its artifacts in a separate private directory. Set the following shell variables for the actual approved recording: `CLIP_DIR`, `SOURCE_S3_URI`, `REGION`, `MODEL_PROFILE`, and `TOLERANCE_MS`. Choose the matching tolerance on development data. Keep it fixed on held-out recordings. Keep footage from the same recording in one split.
+
+Use the source-bound human labels from the annotation editor. In a separate file, export the unedited ASR as a JSON array of segments with `id`, `interval` (integer `start_ms`, `end_ms`) and original `text`. Prepare reads the local MP4, hashes it, probes duration, and builds a request for the full video and ASR. It writes a private pack containing the request, prompt, schema, settings and hashes. The AWS caller must verify that the private S3 object at invocation is the same immutable content as the local file.
+
+```sh
+uv run --locked python -m evaluation.comparison prepare \
+  "$CLIP_DIR/source.mp4" "$CLIP_DIR/asr.json" --s3-uri "$SOURCE_S3_URI" \
+  --model "$MODEL_PROFILE" --region "$REGION" --split development \
+  --origin recording --tolerance-ms "$TOLERANCE_MS" --out "$CLIP_DIR/pack.json"
+```
+
+Use `--origin fixture` for synthetic material. The v1 protocol covers a complete MP4. If M0 selects a frame-only path, version that protocol separately before collecting comparable results.
+
+## Capture the two arms
+
+**A · Single-prompt baseline.** The versioned prompt and common recipe schema request steps, ingredient quantities, timestamps for both modalities, pre-action cues and explicit abstentions. The only model inputs are the source video, ASR, output schema and instructions. After live processing is authorized, the caller passes the saved pack and an approved Bedrock Runtime client to `evaluation.arms.capture_baseline(pack, client)`, then saves its returned JSON as `baseline.json`. Configure the client with the frozen region and `Config(retries={"total_max_attempts": 1})`. Retain the first raw Converse response even for invalid JSON or truncation. A transport error has no captured response and is an execution failure to record before any retry. The offline suite exercises this same adapter with a stub.
+
+**B · No-agent ablation.** The structured pipeline producer must use the same frozen source, transcript, model and relevant decoding settings. Persist its untouched, validated recipe projection with re-look disabled. The offline adapter reads that stage without running a model. Required upstream JSON fields are:
+
+| Field | Value supplied by the producing pipeline |
+| --- | --- |
+| `stage`, `protocol_sha256`, `pipeline_revision` | `validated_pre_relook`, the pack fingerprint recorded at run start, and the producing revision |
+| `relook_enabled`, `relook_calls` | False and zero, recorded by the producing workflow |
+| `usage` | Actual `model_calls` plus `elapsed_ms`, `input_tokens` and `output_tokens` (null where unavailable). Use the same recorded timing boundary when comparing runs. ASR and upload are excluded from A's adapter time. |
+| `prediction` | Original recipe projection matching the JSON schema embedded in the baseline request. Capture before user corrections. |
+
+The branch adapter hashes the exact upstream bytes. Scoring reconstructs B from those bytes and rejects edits. These checks establish artifact consistency. Verification of model IDs, traces and actual tool use belongs to the producing pipeline. The live pipeline producer is still pending.
+
+```sh
+uv run --locked python -m evaluation.comparison no-agent "$CLIP_DIR/pack.json" \
+  "$CLIP_DIR/upstream.json" --out "$CLIP_DIR/no-agent.json"
+uv run --locked python -m evaluation.comparison compare "$CLIP_DIR/pack.json" \
+  "$CLIP_DIR/labels.json" "$CLIP_DIR/baseline.json" "$CLIP_DIR/no-agent.json" \
+  "$CLIP_DIR/upstream.json" --out "$CLIP_DIR/report.json"
+```
+
+## Read the scores
+
+A timestamp maps to the uniquely nearest annotated interval within the frozen tolerance. Overlap has zero distance. Ties receive no match. A gold utterance/action pair can earn recall credit once. Duplicate predictions remain in the precision denominator. An explicit null action counts as an abstention. A missing prediction still costs recall. An invalid response receives zero hits and keeps the gold denominator. Ratios with an empty denominator are null. Cue timing coverage counts distinct eligible actions with a prediction in their annotated pre-action window. Visual usefulness requires a reviewer to inspect the source.
+
+**Human review.** Before inference, freeze a rubric JSON with the raw labels file's SHA-256 in `gold_sha256`, plus `major_steps` and `stated_quantities`, each a map from a stable ID to a source-grounded description. Include the ingredient, occurrence, amount and unit in the latter. Give the reviewer both outputs under neutral identifiers when possible. Inspect ingredient rows, step prose, cues and uncertainty notes against the recording. For each arm save:
+
+- `rubric_sha256` and `capture_sha256`, computed over the corresponding files' exact bytes.
+- `matched_steps`, an array with one gold major-step ID or null per predicted step in displayed order. Duplicate hits count once for recall and remain in the precision denominator.
+- `useful_cue_steps`, zero-based predicted step indices whose source frame visibly shows the required state in the same shot. The scorer also checks the timing window.
+- `recovered_quantity_ids`, the gold stated amounts correctly recovered with the right ingredient, occurrence and unit.
+- `unsupported_exact_quantities` and `unsupported_relative_estimates`, lists of distinct unsupported claims. Use identical descriptions for repetitions of the same claim and different descriptions for different ingredient occurrences. Audit readable claims in malformed raw responses as well.
+
+Add `--rubric rubric.json --baseline-review a-review.json --no-agent-review b-review.json` to the compare command and use a new output path. Without reviews the report explicitly marks semantic metrics pending. Frozen artifacts support deterministic rescoring. Live inference can vary.
+
+Pool saved reports with `uv run --locked python -m evaluation.comparison pool report1.json report2.json --out pooled.json`. This retains per-recording results and pools counts before dividing. Duplicate recordings, mixed origins or splits, different comparison settings and mixed review status are rejected. Keep raw service timings and usage per arm. Report pricing assumptions separately once the account and geography are known.

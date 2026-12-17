@@ -55,3 +55,7 @@ Seal the input before charging work against it. Presigned URLs can be reused unt
 ## 6. Give the cook's words and the evidence the same screen
 
 Use the consented cooking footage as the visual centerpiece. On desktop, keep the source player beside the step list. On mobile, show one large cue frame, the original line, a short instruction, and separate controls for hearing the words and seeing the action. These controls can have different timestamps. Keep uncertainties beside the affected amount or cue. Offer a skippable correction to an ingredient or step and identify who supplied it. Embed a compact evidence drawer in the recipe view for the timeline, genuine re-look trace and comparison. This replaces several dedicated screens. Defer timers, exports, more complex visual estimates and extra languages until the core gates pass.
+
+## Evaluation setup on 17 December 2026
+
+Freeze a shared input fingerprint and use the first raw single-prompt response. Snapshot the structured result at the validated pre-relook boundary for B. Require the original upstream bytes when rescoring. Count temporal agreement automatically and require a human judgement for step semantics, cue usefulness and quantity support. Pool raw counts only within the same split, data origin, model settings and pipeline revision. Revisit the whole-video protocol if M0 establishes a technical need for a frame-only baseline.
