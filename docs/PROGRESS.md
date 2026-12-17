@@ -81,3 +81,18 @@ Added optional upload idempotency keys to the shared API. SQLite maps each key a
 ## Issue 1 cue images in the local API
 
 Added nullable cue image URLs to served recipe steps and a job-scoped JPEG route. The offline HTTP test fetches the synthetic cue and verifies null and 404 behavior for unavailable cues. The mocked AWS worker test checks that image lookup returns the actual selected sampled JPEG. Saved evaluation artifacts retain their original schema.
+
+## Issue 3 · Completed offline verification
+
+A fresh Windows checkout of upstream merge `ddbcce8` passed all 19 tests. A second fresh checkout of `9eb7768` passed all 20 tests in 15.526 seconds, including replay of the saved synthetic three-arm comparison. The checkout was clean afterward. Both runs used CPython 3.12.16 with the locked dependencies and FFmpeg Essentials 9.0.2 on PATH.
+
+```powershell
+git clone --no-local --branch codex/issue-3-offline-verification . "$env:TEMP/andaaz-offline-9eb7768"
+Set-Location "$env:TEMP/andaaz-offline-9eb7768"
+$env:PATH = (Get-ChildItem "$env:LOCALAPPDATA/Microsoft/WinGet/Packages/Gyan.FFmpeg*" -Recurse -Filter ffmpeg.exe).DirectoryName + ';' + $env:PATH
+uv sync --locked --offline --python 3.12
+uv run --locked --offline python -m unittest discover -s tests -v
+git status --porcelain
+```
+
+The [saved report](../evaluation/fixtures/clear/expected.json) contains the frozen fixture inputs' hashes, counts, synthetic semantic reviews and local re-look timing. The [replay instructions and failure case](../evaluation/README.md#replay-a-saved-three-arm-fixture-without-media) describe its limits. Live recording annotation, AWS usage, publication clearance and demo verification are deferred at the operator's request. Resume with source-only annotation when the operator supplies the private recording and consent scope.
