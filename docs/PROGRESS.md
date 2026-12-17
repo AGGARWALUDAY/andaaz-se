@@ -41,3 +41,7 @@ From revision `8d704e1`, extended the evaluator with an optional re-look arm and
 ## Issue 1 local API and worker
 
 Added a loopback HTTP API and SQLite-backed single worker. The fixture endpoint runs the existing deterministic pipeline and serves recipe, source playback and evaluator artifacts. Uploads accept bounded MP4 bytes and validate locally. Live AWS execution remains pending and returns an explicit status. See the [shared API contract](API.md). The HTTP integration test exercises queue completion, timestamps, byte ranges, origin checks and invalid upload behavior.
+
+## Issue 1 AWS worker adapter
+
+Wired opt-in S3 upload, Hindi batch Transcribe, FFmpeg frame extraction and independent Bedrock extraction into the existing local worker. The mocked test exercises the actual worker and FFmpeg and verifies checkpoint reuse, timestamps and the no-agent result. See [the API contract](API.md) for launch settings. Live AWS calls, usable model outputs, consented recording and spend validation remain pending.

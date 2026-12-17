@@ -12,6 +12,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from backend.aws_adapter import AWSAdapter, ProcessingError
 from evaluation.annotations import source_metadata
 from evaluation.protocol import read
 from evaluation.run_alignment_fixture import run
@@ -21,8 +22,9 @@ JOB_PATH = re.compile(r"/api/jobs/([0-9a-f]{32})(?:/(recipe|media))?")
 
 
 class Jobs:
-    def __init__(self, root):
+    def __init__(self, root, adapter=None):
         self.root = root
+        self.adapter = adapter
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.db = root / "jobs.sqlite"
         self.pool = ThreadPoolExecutor(max_workers=1)
@@ -77,8 +79,15 @@ class Jobs:
                 self.set_state(job, "ready")
                 return
             metadata = source_metadata(folder / "source.mp4")
-            self.set_state(job, "failed", "duration_limit" if metadata["duration_ms"] > 300000
-                           else "aws_processing_unavailable")
+            if metadata["duration_ms"] > 300000:
+                self.set_state(job, "failed", "duration_limit")
+            elif self.adapter is None:
+                self.set_state(job, "failed", "aws_processing_unavailable")
+            else:
+                self.adapter.process(job, folder, metadata)
+                self.set_state(job, "ready")
+        except ProcessingError as error:
+            self.set_state(job, "failed", str(error))
         except (ValueError, OSError, subprocess.SubprocessError, ArithmeticError, KeyError):
             self.set_state(job, "failed", "fixture_failed" if mode == "fixture" else "invalid_media")
         except Exception:
@@ -146,9 +155,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, row)
         if row["status"] != "ready":
             return self.reply(409, {"error": "recipe_unavailable"})
-        folder = jobs.root / match[1] / "fixture"
+        folder = jobs.root / match[1]
+        if row["mode"] == "fixture":
+            folder = folder / "fixture"
         if match[2] == "media":
-            return self.serve_media(folder / "fixture.mp4")
+            return self.serve_media(folder / ("fixture.mp4" if row["mode"] == "fixture" else "source.mp4"))
         snapshot = read(folder / "upstream.json")
         self.reply(200, {"mode": row["mode"], "media_url": f"/api/jobs/{match[1]}/media",
                          "recipe": snapshot["prediction"], "alignment": snapshot["alignment"]})
@@ -171,16 +182,40 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body_headers(status, "video/mp4", end - start + 1, extra)
         with path.open("rb") as source:
             source.seek(start)
-            self.wfile.write(source.read(end - start + 1))
+            remaining = end - start + 1
+            while remaining:
+                chunk = source.read(min(remaining, 65536))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--data", type=Path, default=Path("private/local-api"))
+    for name in ("aws-profile", "aws-region", "aws-bucket", "aws-prefix", "aws-model"):
+        parser.add_argument("--" + name)
+    parser.add_argument("--aws-max-calls", type=int, choices=range(2, 14), metavar="2–13")
     args = parser.parse_args()
+    config = [args.aws_profile, args.aws_region, args.aws_bucket, args.aws_prefix,
+              args.aws_model, args.aws_max_calls]
+    adapter = None
+    if any(config):
+        if not all(config) or not args.aws_prefix.strip("/"):
+            parser.error("all AWS settings and a nonempty private prefix are required")
+        import boto3
+        from botocore.config import Config
+
+        session = boto3.Session(profile_name=args.aws_profile, region_name=args.aws_region)
+        limits = Config(connect_timeout=5, read_timeout=60, retries={"total_max_attempts": 1})
+        adapter = AWSAdapter(*(session.client(service, config=limits)
+                               for service in ("s3", "transcribe", "bedrock-runtime")),
+                             args.aws_bucket, args.aws_prefix, args.aws_region, args.aws_model,
+                             args.aws_max_calls)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        server.jobs = Jobs(args.data)
+        server.jobs = Jobs(args.data, adapter)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

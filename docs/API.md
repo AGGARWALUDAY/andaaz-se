@@ -11,11 +11,29 @@ The service listens on `127.0.0.1:8765`. Run one process per data directory. The
 | Method and path | Request and response |
 | --- | --- |
 | `POST /api/fixtures` | Empty body. Returns 202 with `id` and `status_url`. Queues the existing synthetic alignment run. |
-| `POST /api/jobs` | Raw MP4 body with `Content-Type: video/mp4`. Returns the same 202 shape. Input limit is 150 MiB and five minutes. This branch checks media locally. A valid upload ends with `aws_processing_unavailable` while the live AWS adapter is pending. |
+| `POST /api/jobs` | Raw MP4 body with `Content-Type: video/mp4`. Returns the same 202 shape. Input limit is 150 MiB and five minutes. With no AWS configuration a valid upload ends with `aws_processing_unavailable`. With AWS enabled it queues extraction and produces the no-agent recipe. |
 | `GET /api/jobs/{id}` | Returns `id`, `mode` (`fixture` or `upload`), `status` (`queued`, `processing`, `ready`, `failed`) and nullable `error`. Poll until terminal. |
 | `GET /api/jobs/{id}/recipe` | A ready job returns `mode`, `media_url`, `recipe` and `alignment`. Recipe follows `evaluation.protocol.Prediction`. A non-ready job returns 409. |
-| `GET /api/jobs/{id}/media` | Ready fixture MP4 with support for a single forward byte range. |
+| `GET /api/jobs/{id}/media` | Ready source MP4 with support for a single forward byte range. |
 
 Each POST queues a new job. Avoid automatic POST retries at this stage. Unknown job IDs return 404. Error responses use `{"error":"code"}`.
 
 Render the `fixture` mode as synthetic. Its blank MP4 carries the playback clock for authored timestamps. Recipe steps expose independently nullable `speech_ms`, `action_ms`, `cue_ms` and `cue_description`. Convert milliseconds to seconds when setting the player's `currentTime`. Match decisions are in `alignment`, including `uncertain_match`. The fixture worker writes the evaluator's `events.json`, `upstream.json`, `no-agent.json` and `report.json` into `private/local-api/{id}/fixture/`.
+
+
+## Enable the AWS worker
+
+After approving the account, private prefix, processing geography, budget and recording consent, run:
+
+```sh
+uv run --locked python -m backend.local_api \
+  --aws-profile "$AWS_PROFILE_NAME" --aws-region "$AWS_REGION_NAME" \
+  --aws-bucket "$PRIVATE_BUCKET" --aws-prefix "$PRIVATE_PREFIX" \
+  --aws-model "$APPROVED_MODEL_PROFILE" --aws-max-calls 2
+```
+
+The numeric option is a per-job Bedrock extraction call ceiling. Two allows one speech call and one vision batch of up to five images. Higher values sample more frames. S3 and Transcribe also consume AWS usage. The CLI creates AWS clients only when all options are supplied. Use a bucket in the Transcribe region and a least-privilege profile. Use a private bucket lifecycle rule for the job prefix. The local API does not provision AWS resources.
+
+The worker uploads under the job ID, requests Hindi batch transcription, and calls Bedrock independently for speech and visual events. It writes private raw responses, a frozen pack, event records and the no-agent snapshot in the job directory. Restart reuses completed captures and the Transcribe job name. A lost model response before checkpointing can still incur an extra request on restart. Examples of failed job codes are `aws_service_error`, `transcription_timeout`, `invalid_extraction` and `aws_config_changed`.
+
+The live adapter uses coarse frame observations. Cue selection across shots, automatic baseline capture and live Strands inspection remain pending. Mocked tests exercise service integration and do not establish model quality, permissions or real cost.
