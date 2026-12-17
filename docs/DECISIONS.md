@@ -59,3 +59,7 @@ Use the consented cooking footage as the visual centerpiece. On desktop, keep th
 ## Evaluation setup on 17 December 2026
 
 Freeze a shared input fingerprint and use the first raw single-prompt response. Snapshot the structured result at the validated pre-relook boundary for B. Require the original upstream bytes when rescoring. Count temporal agreement automatically and require a human judgement for step semantics, cue usefulness and quantity support. Pool raw counts only within the same split, data origin, model settings and pipeline revision. Revisit the whole-video protocol if M0 establishes a technical need for a frame-only baseline.
+
+## Deterministic no-agent alignment
+
+Use compatible normalized action and ingredient labels to generate candidates within directional time windows. Rank candidates using integer action, ingredient and temporal scores. Require both a minimum score and a margin. Reject conditional and negated speech as evidence of performed actions. Keep distinct action occurrences, allow multiple utterances per action and store unresolved and one-modality evidence. Keep timing and margin settings in the snapshot and tune them only on development footage. The first recipe projection renders observed descriptions and retains original wording with unspecified quantities. Stated quantities and relative estimates need their own verified extraction and validation before release.

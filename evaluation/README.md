@@ -59,3 +59,22 @@ A timestamp maps to the uniquely nearest annotated interval within the frozen to
 Add `--rubric rubric.json --baseline-review a-review.json --no-agent-review b-review.json` to the compare command and use a new output path. Without reviews the report explicitly marks semantic metrics pending. Frozen artifacts support deterministic rescoring. Live inference can vary.
 
 Pool saved reports with `uv run --locked python -m evaluation.comparison pool report1.json report2.json --out pooled.json`. This retains per-recording results and pools counts before dividing. Duplicate recordings, mixed origins or splits, different comparison settings and mixed review status are rejected. Keep raw service timings and usage per arm. Report pricing assumptions separately once the account and geography are known.
+
+## Run the synthetic no-agent pipeline
+
+Choose a new output directory and run:
+
+```sh
+uv run --locked python -m evaluation.run_alignment_fixture /tmp/andaaz-alignment-example
+```
+
+It writes the synthetic extracted events, frozen pack, independent fixture labels, `upstream.json`, the evaluator's `no-agent.json` capture, and `report.json`. The blank carrier MP4 establishes file identity and duration. Its synthetic events are authored separately. This exercise checks the matcher and scorer with known cases and supplies no baseline response.
+
+To regenerate a snapshot from a frozen pack and its extracted events:
+
+```sh
+uv run --locked python -m backend.no_agent pack.json events.json upstream-copy.json
+uv run --locked python -m evaluation.comparison no-agent pack.json upstream-copy.json --out no-agent-copy.json
+```
+
+The events artifact carries source-bound speech spans, visual intervals with observed frame IDs, frames with timestamps and shot IDs, settings, upstream usage, and a pipeline revision. The snapshot preserves candidate rankings, match types, source hashes and the recipe projection. Quantities remain unspecified in this first projection. A cue needs an observed pre-onset frame from the same shot. The stage depends on the truth of its extracted events and does not derive events from media.
