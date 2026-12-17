@@ -37,3 +37,7 @@ From revision `2df23c0`, added the bounded Strands tool loop and deterministic p
 ## Re-look arm evaluation
 
 From revision `8d704e1`, extended the evaluator with an optional re-look arm and paired gain reports. The fixture with two plausible carrot actions stayed at three of three annotated links in both arms, with one abstention each. The separate clear-evidence fixture added a fourth gold link. The no-agent arm recovered three of four links and abstained once. Re-look recovered four of four with zero abstentions and zero wrong links. Both fixtures ran through the scripted Strands loop and evaluator. The test verifies pairing, pooling, three-arm output and rejection of edited projections. Run `uv run --locked --offline python -m unittest discover -s tests -v`. See `tests/test_relook.py` and the [evaluation guide](../evaluation/README.md). These are synthetic regression results. Live footage and AWS execution remain pending.
+
+## Issue 1 local API and worker
+
+Added a loopback HTTP API and SQLite-backed single worker. The fixture endpoint runs the existing deterministic pipeline and serves recipe, source playback and evaluator artifacts. Uploads accept bounded MP4 bytes and validate locally. Live AWS execution remains pending and returns an explicit status. See the [shared API contract](API.md). The HTTP integration test exercises queue completion, timestamps, byte ranges, origin checks and invalid upload behavior.
