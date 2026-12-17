@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Recording review · Andaaz Se</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff9ef;color:#35251c;font:1rem/1.5 system-ui,sans-serif}main{max-width:72rem;margin:auto;padding:clamp(1rem,4vw,3rem)}header,.row{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #c9bca9;padding-bottom:1rem}h1,h2{font-family:Georgia,serif;line-height:1.15;margin:.4rem 0 .9rem}h1{font-size:clamp(2rem,5vw,3.3rem)}h2{font-size:1.55rem}section{margin:1.5rem 0}video{width:100%;max-height:48vh;background:#211913;border-radius:.45rem}.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:2.3rem}.pair{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}label{display:block;font-weight:600;margin:.6rem 0}button,input,textarea,select{font:inherit;color:inherit}input,textarea,select{width:100%;padding:.45rem;background:#fffdf9;border:1px solid #998375;border-radius:.3rem}button{cursor:pointer;background:#fff9ef;border:1px solid #987f70;border-radius:.3rem;min-height:2.6rem;padding:.35rem .7rem}button.primary{background:#833922;color:#fff;border-color:#833922}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #35646a;outline-offset:2px}time{font-variant-numeric:tabular-nums}ul{padding:0;list-style:none}li{padding:.6rem 0;border-bottom:1px solid #d8cabd;overflow-wrap:anywhere}li button{margin:.3rem .4rem 0 0}p{margin:.5rem 0}#status{min-height:1.5em;color:#73351d}details{margin:.75rem 0}summary{cursor:pointer}button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}@media(max-width:760px){.grid{display:block}.pair{gap:.5rem}}
+</style>
+<main><header><div>Andaaz Se<h1>Recording review</h1></div><button id="save" class="primary">Download labels</button></header>
+<div role="status" id="status" aria-live="polite"></div>
+<div class="grid"><div><section><h2>Source recording</h2><video id="video" controls preload="metadata"></video>
+<p>Play or seek to a moment, then mark its start or end. Times are in milliseconds.</p></section>
+<section><h2>Observations</h2><ul id="observations"></ul></section>
+<section><h2>Speech and action links</h2><label>Utterance<select id="speechChoice"></select></label><label>Action<select id="actionChoice"></select></label><button id="link">Link observations</button><ul id="links"></ul></section></div>
+<div><section><h2 id="formTitle">New observation</h2><form id="entry">
+<label>Kind<select id="kind"><option value="speech">Spoken words</option><option value="actions">Visible action</option></select></label>
+<label><span id="descLabel">Cook’s exact words</span><textarea id="description" rows="2" required></textarea></label>
+<div class="pair"><div><label>Start (ms)<input id="start" type="number" required min="0"></label><button type="button" data-mark="start">Mark start</button></div><div><label>End (ms)<input id="end" type="number" required min="0"></label><button type="button" data-mark="end">Mark end</button></div></div>
+<details id="extras" hidden><summary>Pre-action cue and quantity</summary><div class="pair"><div><label>Cue start (ms)<input id="cueStart" type="number" min="0"></label><button type="button" data-mark="cueStart">Mark cue start</button></div><div><label>Cue end (ms)<input id="cueEnd" type="number" min="0"></label><button type="button" data-mark="cueEnd">Mark cue end</button></div></div>
+<label>Original quantity phrase<input id="quantity"></label></details>
+<p class="row"><button class="primary" id="apply">Add observation</button><button type="button" id="cancel" hidden>Cancel edit</button></p></form></section>
+<section><h2>Recording limitations</h2><label>One note per line<textarea id="notes" rows="3"></textarea></label></section></div></div></main>
+<script type="application/json" id="data">__REVIEW_DATA__</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const {media, filename, sheet} = JSON.parse($('data').textContent);
+let editing = null, dirty = false, pending = false;
+const video = $('video');
+video.addEventListener('error', () => message('The browser could not play this recording. Try a browser with support for its video codec.'));
+video.src = media;
+$('notes').value = sheet.limitations.join('\n');
+for (const id of ['start','end','cueStart','cueEnd']) $(id).max = sheet.duration_ms;
+function message(text) { $('status').textContent = text; }
+function button(label, fn) {
+  const el = document.createElement('button');
+  el.type = 'button'; el.textContent = label; el.onclick = fn;
+  return el;
+}
+function row(list, text, controls) {
+  const li = document.createElement('li');
+  const title = document.createElement('div'); title.textContent = text;
+  li.append(title, ...controls); list.append(li);
+}
+function kindChanged() {
+  const visual = $('kind').value === 'actions';
+  $('extras').hidden = !visual;
+  for (const input of $('extras').querySelectorAll('input')) input.disabled = !visual;
+  $('descLabel').textContent = visual ? 'What is visible?' : 'Cook’s exact words';
+}
+function resetEntry() {
+  $('entry').reset(); editing = null; pending = false;
+  $('kind').disabled = false; $('cancel').hidden = true; $('extras').open = false;
+  $('formTitle').textContent = 'New observation'; $('apply').textContent = 'Add observation'; kindChanged();
+}
+function edit(kind, item) {
+  if (pending && !confirm('Discard the unfinished observation?')) return;
+  resetEntry(); editing = item.id; $('kind').value = kind; $('kind').disabled = true; kindChanged();
+  $('description').value = item.description;
+  $('start').value = item.interval.start_ms; $('end').value = item.interval.end_ms;
+  $('cueStart').value = item.cue_window?.start_ms ?? ''; $('cueEnd').value = item.cue_window?.end_ms ?? '';
+  $('quantity').value = item.quantity_phrase ?? ''; $('extras').open = Boolean(item.cue_window || item.quantity_phrase);
+  $('formTitle').textContent = 'Edit ' + item.id; $('apply').textContent = 'Save observation';
+  $('cancel').hidden = false; $('description').focus();
+}
+function render() {
+  $('observations').replaceChildren(); $('links').replaceChildren();
+  for (const kind of ['speech','actions']) {
+    const select = $(kind === 'speech' ? 'speechChoice' : 'actionChoice');
+    const previous = select.value; select.replaceChildren();
+    for (const item of sheet[kind]) {
+      const caption = item.id + ' · ' + item.description;
+      select.add(new Option(caption, item.id));
+      row($('observations'), caption, [
+        button('Seek to ' + item.interval.start_ms + ' ms', () => {video.currentTime = item.interval.start_ms / 1000; video.focus();}),
+        button('Edit', () => edit(kind, item)),
+        button('Remove', () => {
+          if (!confirm('Remove this observation and its links?')) return;
+          sheet[kind] = sheet[kind].filter(x => x.id !== item.id);
+          const field = kind === 'speech' ? 'speech_id' : 'action_id';
+          sheet.links = sheet.links.filter(x => x[field] !== item.id);
+          if (editing === item.id && $('kind').value === kind) resetEntry();
+          dirty = true; render();
+        })]);
+    }
+    if (sheet[kind].some(x => x.id === previous)) select.value = previous;
+  }
+  if (!sheet.speech.length && !sheet.actions.length) row($('observations'), 'No observations yet.', []);
+  $('link').disabled = !sheet.speech.length || !sheet.actions.length;
+  for (const link of sheet.links) row($('links'), link.speech_id + ' → ' + link.action_id,
+    [button('Remove link', () => {sheet.links = sheet.links.filter(x => x !== link); dirty = true; render();})]);
+}
+$('kind').onchange = kindChanged;
+function markPending() {pending = true; $('cancel').hidden = false;}
+$('entry').oninput = markPending;
+$('cancel').onclick = resetEntry;
+for (const btn of document.querySelectorAll('[data-mark]')) btn.onclick = () => {
+  if (!video.readyState) return message('Wait for the recording to load.');
+  video.pause(); $(btn.dataset.mark).value = Math.min(sheet.duration_ms, Math.round(video.currentTime * 1000)); markPending();
+};
+$('entry').onsubmit = event => {
+  event.preventDefault();
+  const kind = $('kind').value, description = $('description').value.trim();
+  const start_ms = $('start').valueAsNumber, end_ms = $('end').valueAsNumber;
+  if (!description || end_ms < start_ms) return message('Enter a description and an end at or after the start.');
+  let number = 1;
+  const prefix = kind === 'speech' ? 's' : 'a';
+  while (sheet[kind].some(x => x.id === prefix + number)) number++;
+  const item = {id: editing ?? prefix + number, description, interval: {start_ms, end_ms}};
+  if (kind === 'actions') {
+    if ($('cueStart').value || $('cueEnd').value) {
+      const first = $('cueStart').valueAsNumber, last = $('cueEnd').valueAsNumber;
+      if (!Number.isInteger(first) || !Number.isInteger(last) || first > last || last >= start_ms)
+        return message('Set both cue bounds in order, strictly before the action starts.');
+      item.cue_window = {start_ms: first, end_ms: last};
+    }
+    if ($('quantity').value.trim()) item.quantity_phrase = $('quantity').value.trim();
+  }
+  if (editing === null) sheet[kind].push(item);
+  else sheet[kind][sheet[kind].findIndex(x => x.id === editing)] = item;
+  dirty = true; resetEntry(); render(); message('Observation saved in this tab.');
+};
+$('link').onclick = () => {
+  const speech_id = $('speechChoice').value, action_id = $('actionChoice').value;
+  if (sheet.links.some(x => x.speech_id === speech_id && x.action_id === action_id)) return message('These observations are already linked.');
+  sheet.links.push({speech_id, action_id}); dirty = true; render(); message('Link added.');
+};
+$('notes').oninput = () => {dirty = true;};
+$('save').onclick = () => {
+  if (pending) return message('Add or save the unfinished observation before downloading.');
+  sheet.limitations = $('notes').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(sheet, null, 2) + '\n'], {type:'application/json'}));
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000); dirty = false; message('Download requested. Keep the JSON in your private recording folder.');
+};
+window.addEventListener('beforeunload', event => {if (dirty || pending) {event.preventDefault(); event.returnValue = ''; }});
+kindChanged(); render();
+</script>
+</html>

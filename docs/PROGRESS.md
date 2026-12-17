@@ -1,5 +1,9 @@
 # M0 progress
 
+## 17 December 2026 · Offline review screen
+
+Built a local editor for original utterances, visible actions, cue windows and speech/action links. Starting from revision `b8b5da7`, generated a temporary two-second synthetic MP4 and used `python -m evaluation.annotations prepare` and `edit` to open a review sheet. A local headless Chrome run tested playback timestamps, rejection of a late cue, link creation, duplicate prevention, JSON download and layout at 375 px. Artifact references are `evaluation/editor.html` and the edit command in the README. This is offline tooling verification. Real annotation and the live M0 gate still require the inputs recorded below.
+
 ## 17 December 2026, event kickoff
 
 Started the fresh local repository at approximately 12:36 IST. The verified kickoff time is after the event opening. The first implementation commit contains the locked environment, local annotation utility, offline checks and CI definition. No remote repository or hosted CI execution has been established.

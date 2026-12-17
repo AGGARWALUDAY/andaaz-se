@@ -75,6 +75,7 @@ class M0Checks(unittest.TestCase):
                                        str(media), str(labels)], capture_output=True, text=True)
 
             self.assertEqual(run("prepare").returncode, 0)
+            self.assertEqual(run("edit").returncode, 0)
             self.assertNotEqual(run("prepare").returncode, 0)
             self.assertNotEqual(run("check").returncode, 0)
             sheet = json.loads(labels.read_text())
@@ -83,6 +84,14 @@ class M0Checks(unittest.TestCase):
                 sheet[field] = fixture_sheet()[field]
             labels.write_text(json.dumps(sheet))
             self.assertEqual(run("check").returncode, 0)
+            sheet["limitations"] = ["</script><p>literal reviewer text</p>"]
+            labels.write_text(json.dumps(sheet))
+            editor = run("edit")
+            self.assertEqual(editor.returncode, 0)
+            rendered = max(Path(directory).glob("review-*.html"), key=lambda p: p.stat().st_mtime_ns).read_text()
+            self.assertNotIn(sheet["limitations"][0], rendered)
+            self.assertIn(r"\u003c/script>", rendered)
             sheet["source_sha256"] = "0" * 64
             labels.write_text(json.dumps(sheet))
             self.assertNotEqual(run("check").returncode, 0)
+            self.assertNotEqual(run("edit").returncode, 0)

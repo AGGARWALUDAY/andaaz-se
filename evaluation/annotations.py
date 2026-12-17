@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import subprocess
+import tempfile
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
@@ -51,7 +52,7 @@ class Link(Record):
     action_id: Text
 
 
-class Labels(Record):
+class DraftLabels(Record):
     schema_version: Literal[1]
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     duration_ms: int = Field(gt=0)
@@ -62,8 +63,6 @@ class Labels(Record):
 
     @model_validator(mode="after")
     def check_evidence(self):
-        if not (self.speech or self.actions):
-            raise ValueError("label at least one observed utterance or action")
         for observations in (self.speech, self.actions):
             if len({item.id for item in observations}) != len(observations):
                 raise ValueError("duplicate observation ID")
@@ -78,6 +77,26 @@ class Labels(Record):
                 raise ValueError("duplicate or unknown speech/action link")
             pairs.add(pair)
         return self
+
+
+class Labels(DraftLabels):
+    @model_validator(mode="after")
+    def require_observation(self):
+        if not (self.speech or self.actions):
+            raise ValueError("label at least one observed utterance or action")
+        return self
+
+
+def write_editor(media: Path, labels_path: Path, labels: DraftLabels) -> Path:
+    data = {"media": media.resolve().as_uri(), "filename": labels_path.name,
+            "sheet": labels.model_dump(exclude_none=True)}
+    # Keep user-authored text inert inside the HTML script data element.
+    payload = json.dumps(data, ensure_ascii=True).replace("<", r"\u003c")
+    template = Path(__file__).with_name("editor.html").read_text(encoding="utf-8")
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="review-",
+                                     suffix=".html", dir=labels_path.parent, delete=False) as stream:
+        stream.write(template.replace("__REVIEW_DATA__", payload))
+    return Path(stream.name)
 
 
 def source_metadata(media: Path) -> dict:
@@ -100,7 +119,7 @@ def source_metadata(media: Path) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["prepare", "check"])
+    parser.add_argument("operation", choices=["prepare", "edit", "check"])
     parser.add_argument("media", type=Path)
     parser.add_argument("labels", type=Path)
     args = parser.parse_args()
@@ -113,9 +132,13 @@ def main():
                 stream.write(json.dumps(sheet, indent=2) + "\n")
             print("Blank annotation sheet created. A human reviewer must label the recording.")
             return
-        labels = Labels.model_validate_json(args.labels.read_bytes())
+        schema = DraftLabels if args.operation == "edit" else Labels
+        labels = schema.model_validate_json(args.labels.read_bytes())
         if (labels.source_sha256, labels.duration_ms) != (metadata["source_sha256"], metadata["duration_ms"]):
             raise ValueError("labels and source recording do not match")
+        if args.operation == "edit":
+            print(write_editor(args.media, args.labels, labels).resolve().as_uri())
+            return
         print(f"Validated {len(labels.speech)} utterances, {len(labels.actions)} actions, "
               f"and {len(labels.links)} links.")
     except ValidationError as error:

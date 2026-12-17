@@ -21,7 +21,13 @@ After consent, place the event-recorded source in the ignored `private/` directo
 uv run --locked python -m evaluation.annotations prepare private/dev.mp4 private/dev.labels.json
 ```
 
-This creates a blank JSON sheet with the file's SHA-256 digest and playback duration. Open the recording and fill in observations before reviewing predictions. All times are milliseconds from playback start.
+This creates a blank JSON sheet with the file's SHA-256 digest and playback duration. Generate a local review page from that sheet:
+
+```sh
+uv run --locked python -m evaluation.annotations edit private/dev.mp4 private/dev.labels.json
+```
+
+Open the printed file URL in a browser. Play or seek the source, mark the start and end, and add the cook's exact words or a visible action. Link related observations and record a pre-action cue window when visible. Download the edited JSON and keep it in the private folder. The page is a snapshot, so reopen the **downloaded JSON** with the edit command to resume. Each generated HTML file also contains private labels and belongs beside the recording. To validate your work, pass the downloaded JSON path to the check command below.
 
 | Field | What the human reviewer records |
 | --- | --- |

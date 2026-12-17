@@ -2,6 +2,8 @@
 
 ## Event kickoff on 17 December 2026
 
+Human reviewers can mark speech and actions in a local browser using a private HTML snapshot generated from a verified recording and label sheet. Local playback keeps marking and replay on one clock. Explicit JSON download preserves review revisions and reuses the existing validation contract without a server or additional dependencies.
+
 Use the installed CPython 3.12.12 interpreter and a uv lockfile for reproducible M0 checks. A local human-label helper fingerprints the source and validates speech/action references before model access. The helper produces an empty sheet and checks human-entered observations. Reserve model comparison and any accuracy claims for a consented, annotated recording. The local SDK check uses static service models and explicit dummy credentials. Confirm actual service permissions and invocation only in the live M0 run.
 
 17 December 2026 IST, before kickoff. These are proposed build decisions based on the original v2.0 documentation, the v3.0 master plan and published documentation. Account access, package resolution, latency, cost, model behavior and accuracy require event-time verification.
