@@ -53,3 +53,7 @@ Added opt-in worker evaluation with `--aws-evaluate`. The worker captures the fi
 ## Issue 1 pre-action cue selection
 
 Added FFmpeg hard-cut detection, shot IDs and a deterministic timing and same-shot filter for Bedrock-proposed cues. The mocked AWS worker test uses a synthetic video with a detectable cut. It verifies that a same-shot earlier candidate is retained and that later and cross-cut candidates are omitted from the final recipe. Real-video cue usefulness and missed-cut behavior remain pending.
+
+## Issue 1 upload retry safety
+
+Added optional upload idempotency keys to the shared API. SQLite maps each key and source digest to one job using the same transaction that queues it. Offline integration tests cover HTTP replay and conflicts, concurrent retries and reuse after worker restart. Live AWS execution remains pending.
