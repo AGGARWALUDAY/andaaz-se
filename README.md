@@ -49,3 +49,7 @@ The [master plan](docs/MASTER_PLAN.md) and the early entries in the [decision re
 ## Compare the baseline and the no-agent pipeline
 
 The [evaluation guide](evaluation/README.md) covers frozen input preparation, capture of both arms, offline scoring, human review and pooling across recordings. The test suite exercises both paths with synthetic fixtures.
+
+## Contributing
+
+Use the [contribution guide](agents/contribution.md) and the workstream assigned in GitHub Issues.
