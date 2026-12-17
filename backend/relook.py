@@ -12,7 +12,7 @@ from strands.tools.executors import SequentialToolExecutor
 
 from backend.no_agent import Extracted, _project_snapshot, build_snapshot, canonical, index
 from evaluation.annotations import Record, Text
-from evaluation.protocol import Ms
+from evaluation.protocol import Ms, digest
 
 MAX_CASES = 3
 MAX_ROUNDS = 2
@@ -21,6 +21,7 @@ MAX_MODEL_CALLS = 4
 MAX_TOOL_CALLS = 5
 MIN_INTERVAL_MS = 500
 CASE_TIMEOUT_SECONDS = 20
+INVOCATION_LIMITS = {"turns": MAX_MODEL_CALLS, "total_tokens": 16_000, "output_tokens": 1_500}
 
 
 class Observation(Record):
@@ -125,8 +126,7 @@ async def review_event(model, inspect, speech, candidates, duration_ms, existing
             result = await agent.invoke_async(json.dumps({
                 "speech": speech.model_dump(), "candidates": [v.model_dump() for v in candidates],
                 "inspection_window_ms": [lower, upper],
-            }, ensure_ascii=False), limits={"turns": MAX_MODEL_CALLS,
-                                               "total_tokens": 16_000, "output_tokens": 1_500})
+            }, ensure_ascii=False), limits=INVOCATION_LIMITS)
     except TimeoutError:
         reason = "deadline_exceeded"
     else:
@@ -168,6 +168,7 @@ async def run_relook(pack, events, model, inspect):
              if row["match_type"] == "uncertain_match" and len(row["candidates"]) >= 2]
     reviews = []
     existing_frame_ids = {frame.id for frame in extraction.frames}
+    started = time.monotonic()
     for row in cases[:MAX_CASES]:
         reviews.append(await review_event(model, inspect, speech[row["speech_id"]],
                                            [visuals[c["visual_id"]] for c in row["candidates"]],
@@ -176,4 +177,10 @@ async def run_relook(pack, events, model, inspect):
     after = _project_snapshot(pack, events, matches) if matches else before.copy()
     return {**after, "stage": "relook_reviewed", "relook_enabled": True,
             "relook_calls": len(reviews), "relook_model_calls": sum(r["model_calls"] for r in reviews),
-            "relook_reviews": reviews, "uninspected_cases": len(cases) - len(reviews)}
+            "relook_reviews": reviews, "uninspected_cases": len(cases) - len(reviews),
+            "pre_relook_sha256": digest(before),
+            "relook_elapsed_ms": round((time.monotonic() - started) * 1000),
+            "relook_settings": {"revision": "ingredient-evidence-v1", "max_cases": MAX_CASES,
+                                "max_rounds": MAX_ROUNDS, "max_frames": MAX_FRAMES,
+                                "min_interval_ms": MIN_INTERVAL_MS, "max_tool_calls": MAX_TOOL_CALLS,
+                                "timeout_seconds": CASE_TIMEOUT_SECONDS, "limits": INVOCATION_LIMITS}}

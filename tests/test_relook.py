@@ -1,4 +1,7 @@
+import asyncio
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +49,7 @@ class ReLookTests(unittest.IsolatedAsyncioTestCase):
         cls.addClassCleanup(temporary.cleanup)
         folder = Path(temporary.name) / "fixture"
         run(folder)
+        cls.folder = folder
         cls.pack = read(folder / "pack.json")
         cls.events = read(folder / "events.json")
         cls.before = read(folder / "upstream.json")
@@ -95,3 +99,48 @@ class ReLookTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["prediction"], self.before["prediction"])
         self.assertTrue(result["relook_reviews"][0]["needs_review"])
         self.assertEqual(result["relook_reviews"][0]["reason"], "limit_turns")
+
+
+    async def test_evaluator_compares_ambiguous_and_clear_evidence(self):
+        propose = ("submit_review", {"outcome": "propose", "visual_id": "carrot-1",
+                                     "frame_ids": ["dense-1", "dense-2"]})
+        for name, responses, second, expected in (
+            ("ambiguous", [INSPECT, ABSTAIN, END], "carrot", 0),
+            ("clear", [INSPECT, propose, END], "sugar", 1),
+        ):
+            with self.subTest(case=name):
+                result, _, _ = await self.exercise(responses, second_ingredient=second)
+                report = await asyncio.to_thread(self.compare_fixture, name, result)
+                self.assertEqual(report["origin"], "fixture")
+                self.assertEqual(report["arms"]["no_agent"]["counts"]["correct_links"], 3)
+                self.assertEqual(report["arms"]["relook"]["counts"]["correct_links"], 3 + expected)
+                self.assertEqual(report["arms"]["relook"]["counts"]["wrong_or_duplicate_links"], 0)
+                self.assertEqual(report["relook_gain"]["count_delta"]["correct_links"], expected)
+                self.assertEqual(report["relook_gain"]["count_delta"]["abstentions"], -expected)
+                self.assertEqual(report["relook_gain"]["outcomes"]["resolved"], expected)
+                self.assertEqual(report["relook_gain"]["added_usage"]["model_calls"], 3)
+
+    def compare_fixture(self, name, result):
+        folder = self.folder
+        # Clear-case gold is authored from the fixture setup, independently of predictions.
+        labels = read(folder / "labels.json")
+        if name == "clear":
+            labels["links"].append({"speech_id": "ambiguous", "action_id": "carrot-1"})
+        gold_path = folder / f"{name}-gold.json"
+        capture_path = folder / f"{name}-relook.json"
+        report_path = folder / f"{name}-report.json"
+        gold_path.write_text(json.dumps(labels))
+        capture_path.write_text(json.dumps(result))
+        base = [sys.executable, "-m", "evaluation.comparison"]
+        command = [*base, "compare", str(folder / "pack.json"), str(gold_path), "-",
+                   str(folder / "no-agent.json"), str(folder / "upstream.json"),
+                   "--relook", str(capture_path), "--events", str(folder / "events.json")]
+        subprocess.run([*command, "--out", str(report_path)], check=True)
+        subprocess.run([*base, "pool", str(report_path), "--out", str(folder / f"{name}-pool.json")], check=True)
+        result["prediction"]["links"] = []
+        capture_path.write_text(json.dumps(result))
+        rejected = subprocess.run([*command, "--out", str(folder / f"{name}-invalid.json")],
+                                  capture_output=True, text=True)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("differs from its recorded resolutions", rejected.stderr)
+        return read(report_path)
