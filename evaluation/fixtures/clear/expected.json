@@ -1,0 +1,270 @@
+{
+  "protocol_sha256": "f53a497d65dbbb7343aa7dcaeb102860fa4ca66d6879e83eca78ab7e567251ec",
+  "source_sha256": "1c12e09d9c5f44c2b3b6d263db8a3b479ec9dbc8c119f6247531d37100aa55f5",
+  "origin": "fixture",
+  "split": "development",
+  "tolerance_ms": 0,
+  "gold_sha256": "8bfc4fe817964acc2b359908a53f4386ca741230fd62ea7d5e3443d67fb2d846",
+  "pipeline_revision": "deterministic-v1",
+  "settings_sha256": "2a9b8ea8d1bfb18cac62fd1abd82d5b3e56630b3641a8d3bcaefa578ed1ce90d",
+  "upstream_sha256": "a72f5a033b3b0bac3e4f9aee6b7f16d9c046b8923bd7d6b8ada07d7463f23fba",
+  "arms": {
+    "baseline": {
+      "counts": {
+        "gold_links": 4,
+        "eligible_cues": 1,
+        "correct_links": 0,
+        "predicted_links": 0,
+        "abstentions": 0,
+        "wrong_or_duplicate_links": 0,
+        "cue_windows_hit": 0,
+        "proposed_cues": 0,
+        "invalid_outputs": 1
+      },
+      "metrics": {
+        "link_precision": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "link_recall": {
+          "numerator": 0,
+          "denominator": 4,
+          "value": 0.0
+        },
+        "explicit_abstention_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "cue_timing_coverage": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        }
+      },
+      "usage": {
+        "elapsed_ms": null,
+        "model_calls": 1,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "capture_sha256": "9e287dd98dcb3fdfe136da5cc7a86ec33577b7d709e41ff0a002c16af3c94498",
+      "human": {
+        "counts": {
+          "correct_steps": 0,
+          "predicted_steps": 0,
+          "gold_steps": 5,
+          "useful_cues": 0,
+          "eligible_cues": 1,
+          "correct_stated_quantities": 0,
+          "gold_stated_quantities": 0,
+          "unsupported_exact_quantities": 0,
+          "unsupported_relative_estimates": 0
+        },
+        "metrics": {
+          "step_precision": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "step_recall": {
+            "numerator": 0,
+            "denominator": 5,
+            "value": 0.0
+          },
+          "useful_cue_coverage": {
+            "numerator": 0,
+            "denominator": 1,
+            "value": 0.0
+          },
+          "stated_quantity_recall": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        },
+        "review_sha256": "34af5370f81e3de1e4ab2e214dcf4acb1050c4fd7d287696c9c66b0068364a3d"
+      }
+    },
+    "no_agent": {
+      "counts": {
+        "gold_links": 4,
+        "eligible_cues": 1,
+        "correct_links": 3,
+        "predicted_links": 3,
+        "abstentions": 1,
+        "wrong_or_duplicate_links": 0,
+        "cue_windows_hit": 1,
+        "proposed_cues": 4,
+        "invalid_outputs": 0
+      },
+      "metrics": {
+        "link_precision": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1.0
+        },
+        "link_recall": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "explicit_abstention_rate": {
+          "numerator": 1,
+          "denominator": 4,
+          "value": 0.25
+        },
+        "cue_timing_coverage": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        }
+      },
+      "usage": {
+        "elapsed_ms": null,
+        "model_calls": 0,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "capture_sha256": "1fc4636d9c3b1d9cd2ec41c59ee82ba14da8b55da3c974df623d644b0c1cad9d",
+      "human": {
+        "counts": {
+          "correct_steps": 4,
+          "predicted_steps": 5,
+          "gold_steps": 5,
+          "useful_cues": 0,
+          "eligible_cues": 1,
+          "correct_stated_quantities": 0,
+          "gold_stated_quantities": 0,
+          "unsupported_exact_quantities": 0,
+          "unsupported_relative_estimates": 0
+        },
+        "metrics": {
+          "step_precision": {
+            "numerator": 4,
+            "denominator": 5,
+            "value": 0.8
+          },
+          "step_recall": {
+            "numerator": 4,
+            "denominator": 5,
+            "value": 0.8
+          },
+          "useful_cue_coverage": {
+            "numerator": 0,
+            "denominator": 1,
+            "value": 0.0
+          },
+          "stated_quantity_recall": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        },
+        "review_sha256": "d132b740ddb4295fef8c51d83c880ccaf823813a7c2ef95837c6df5344542d60"
+      }
+    },
+    "relook": {
+      "counts": {
+        "gold_links": 4,
+        "eligible_cues": 1,
+        "correct_links": 4,
+        "predicted_links": 4,
+        "abstentions": 0,
+        "wrong_or_duplicate_links": 0,
+        "cue_windows_hit": 1,
+        "proposed_cues": 4,
+        "invalid_outputs": 0
+      },
+      "metrics": {
+        "link_precision": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "link_recall": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "explicit_abstention_rate": {
+          "numerator": 0,
+          "denominator": 4,
+          "value": 0.0
+        },
+        "cue_timing_coverage": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        }
+      },
+      "usage": {
+        "elapsed_ms": null,
+        "model_calls": 3,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "capture_sha256": "fc46929819bf44b01d5b5841b6630c598344539218c6e5d22133626e9270b9c3",
+      "human": {
+        "counts": {
+          "correct_steps": 4,
+          "predicted_steps": 5,
+          "gold_steps": 5,
+          "useful_cues": 0,
+          "eligible_cues": 1,
+          "correct_stated_quantities": 0,
+          "gold_stated_quantities": 0,
+          "unsupported_exact_quantities": 0,
+          "unsupported_relative_estimates": 0
+        },
+        "metrics": {
+          "step_precision": {
+            "numerator": 4,
+            "denominator": 5,
+            "value": 0.8
+          },
+          "step_recall": {
+            "numerator": 4,
+            "denominator": 5,
+            "value": 0.8
+          },
+          "useful_cue_coverage": {
+            "numerator": 0,
+            "denominator": 1,
+            "value": 0.0
+          },
+          "stated_quantity_recall": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        },
+        "review_sha256": "d3edd3be05b1ab52f45186ec35cc9c6c9c47189993b4bf10804d6d4b86004a96"
+      }
+    }
+  },
+  "relook_settings_sha256": "9c8de6e0664f619f4d42292a19536c8a2e5afc78a9f5ff2f4ce162843864de6c",
+  "relook_gain": {
+    "outcomes": {
+      "reviewed": 1,
+      "resolved": 1,
+      "abstained": 0,
+      "uninspected": 0,
+      "tool_calls": 2
+    },
+    "added_usage": {
+      "elapsed_ms": 47,
+      "model_calls": 3,
+      "input_tokens": null,
+      "output_tokens": null
+    },
+    "count_delta": {
+      "correct_links": 1,
+      "wrong_or_duplicate_links": 0,
+      "abstentions": -1,
+      "cue_windows_hit": 0
+    }
+  },
+  "rubric_sha256": "1d1b150f4a447cea4b3cf3d37d3c35a2a3eacfd5551ceba84b0e9720caffef56"
+}

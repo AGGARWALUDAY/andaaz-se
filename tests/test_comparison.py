@@ -134,3 +134,15 @@ class ComparisonTests(unittest.TestCase):
             for changed in ({"relook_enabled":True}, {"relook_calls":1}, {"protocol_sha256":"0"*64}):
                 save("bad-stage", {**upstream, **changed})
                 run("no-agent", "pack", "bad-stage", "--out", "bad-arm", ok=False)
+
+class SavedThreeArmReplay(unittest.TestCase):
+    def test_reviewed_fixture_matches_saved_report(self):
+        folder = Path(__file__).resolve().parents[1] / "evaluation" / "fixtures" / "clear"
+        inputs = [folder / f"{name}.json" for name in ("pack", "labels", "baseline", "no-agent", "upstream")]
+        command = [sys.executable, "-m", "evaluation.comparison", "compare", *inputs]
+        for name in ("events", "relook", "rubric", "baseline-review", "no-agent-review", "relook-review"):
+            command.extend([f"--{name}", folder / f"{name}.json"])
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "report.json"
+            subprocess.run([*command, "--out", report], check=True)
+            self.assertEqual(json.loads(report.read_bytes()), json.loads((folder / "expected.json").read_bytes()))

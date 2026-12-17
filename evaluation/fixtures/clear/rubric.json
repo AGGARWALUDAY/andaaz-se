@@ -1,0 +1,11 @@
+{
+  "gold_sha256": "8bfc4fe817964acc2b359908a53f4386ca741230fd62ea7d5e3443d67fb2d846",
+  "major_steps": {
+    "milk-1": "First milk addition at 600 ms",
+    "milk-2": "Repeated milk addition at 2000 ms",
+    "carrot-1": "Carrot addition at 2400 ms",
+    "second-candidate": "Addition at 2600 ms identified as sugar in the scripted dense inspection",
+    "sugar": "Sugar addition at 3800 ms"
+  },
+  "stated_quantities": {}
+}

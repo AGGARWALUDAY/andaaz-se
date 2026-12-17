@@ -1,0 +1,15 @@
+{
+  "capture_sha256": "fc46929819bf44b01d5b5841b6630c598344539218c6e5d22133626e9270b9c3",
+  "rubric_sha256": "1d1b150f4a447cea4b3cf3d37d3c35a2a3eacfd5551ceba84b0e9720caffef56",
+  "matched_steps": [
+    "milk-1",
+    "milk-2",
+    "carrot-1",
+    null,
+    "sugar"
+  ],
+  "useful_cue_steps": [],
+  "recovered_quantity_ids": [],
+  "unsupported_exact_quantities": [],
+  "unsupported_relative_estimates": []
+}
