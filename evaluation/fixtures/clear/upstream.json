@@ -1,0 +1,212 @@
+{
+  "stage": "validated_pre_relook",
+  "protocol_sha256": "f53a497d65dbbb7343aa7dcaeb102860fa4ca66d6879e83eca78ab7e567251ec",
+  "pipeline_revision": "deterministic-v1",
+  "relook_enabled": false,
+  "relook_calls": 0,
+  "usage": {
+    "elapsed_ms": null,
+    "model_calls": 0,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "prediction": {
+    "title": "Cooking demonstration",
+    "ingredients": [
+      {
+        "name": "milk",
+        "original_phrase": "Thoda doodh daalo",
+        "quantity_status": "unspecified",
+        "quantity_text": null,
+        "relative_reference": null,
+        "before_ms": null,
+        "after_ms": null,
+        "speech_ms": 100,
+        "visual_ms": 600
+      },
+      {
+        "name": "milk",
+        "original_phrase": "Add milk again",
+        "quantity_status": "unspecified",
+        "quantity_text": null,
+        "relative_reference": null,
+        "before_ms": null,
+        "after_ms": null,
+        "speech_ms": 1800,
+        "visual_ms": 2000
+      },
+      {
+        "name": "carrot",
+        "original_phrase": null,
+        "quantity_status": "unspecified",
+        "quantity_text": null,
+        "relative_reference": null,
+        "before_ms": null,
+        "after_ms": null,
+        "speech_ms": null,
+        "visual_ms": 2400
+      },
+      {
+        "name": "carrot",
+        "original_phrase": null,
+        "quantity_status": "unspecified",
+        "quantity_text": null,
+        "relative_reference": null,
+        "before_ms": null,
+        "after_ms": null,
+        "speech_ms": null,
+        "visual_ms": 2600
+      },
+      {
+        "name": "sugar",
+        "original_phrase": "I added sugar",
+        "quantity_status": "unspecified",
+        "quantity_text": null,
+        "relative_reference": null,
+        "before_ms": null,
+        "after_ms": null,
+        "speech_ms": 4200,
+        "visual_ms": 3800
+      }
+    ],
+    "steps": [
+      {
+        "instruction": "Add milk",
+        "speech_ms": 100,
+        "action_ms": 600,
+        "cue_ms": 500,
+        "cue_description": "Fixture pre-action state"
+      },
+      {
+        "instruction": "Add milk",
+        "speech_ms": 1800,
+        "action_ms": 2000,
+        "cue_ms": 1900,
+        "cue_description": "Fixture pre-action state"
+      },
+      {
+        "instruction": "Add carrot",
+        "speech_ms": null,
+        "action_ms": 2400,
+        "cue_ms": 2300,
+        "cue_description": "Fixture pre-action state"
+      },
+      {
+        "instruction": "Add carrot",
+        "speech_ms": null,
+        "action_ms": 2600,
+        "cue_ms": 2500,
+        "cue_description": "Fixture pre-action state"
+      },
+      {
+        "instruction": "Add sugar",
+        "speech_ms": 4200,
+        "action_ms": 3800,
+        "cue_ms": null,
+        "cue_description": null
+      }
+    ],
+    "links": [
+      {
+        "speech_ms": 100,
+        "action_ms": 600
+      },
+      {
+        "speech_ms": 1800,
+        "action_ms": 2000
+      },
+      {
+        "speech_ms": 2200,
+        "action_ms": null
+      },
+      {
+        "speech_ms": 4200,
+        "action_ms": 3800
+      }
+    ],
+    "uncertainties": [
+      "Unresolved spoken evidence (ambiguous).",
+      "Unresolved spoken evidence (negated)."
+    ]
+  },
+  "extraction_sha256": "dbc5b271afe3654f383967132fb3c25d8b3ad3c19a4c4946b7e3cf698e719080",
+  "alignment": [
+    {
+      "speech_id": "delayed",
+      "visual_id": "milk-1",
+      "match_type": "instruction_before_action",
+      "candidates": [
+        {
+          "visual_id": "milk-1",
+          "relation": "instruction_before_action",
+          "score": 88
+        }
+      ]
+    },
+    {
+      "speech_id": "second",
+      "visual_id": "milk-2",
+      "match_type": "instruction_before_action",
+      "candidates": [
+        {
+          "visual_id": "milk-2",
+          "relation": "instruction_before_action",
+          "score": 97
+        }
+      ]
+    },
+    {
+      "speech_id": "ambiguous",
+      "visual_id": null,
+      "candidates": [
+        {
+          "visual_id": "carrot-1",
+          "relation": "instruction_before_action",
+          "score": 97
+        },
+        {
+          "visual_id": "carrot-2",
+          "relation": "instruction_before_action",
+          "score": 91
+        }
+      ],
+      "match_type": "uncertain_match"
+    },
+    {
+      "speech_id": "negated",
+      "visual_id": null,
+      "candidates": [],
+      "match_type": "uncertain_match"
+    },
+    {
+      "speech_id": "retrospective",
+      "visual_id": "sugar",
+      "match_type": "action_before_instruction",
+      "candidates": [
+        {
+          "visual_id": "sugar",
+          "relation": "action_before_instruction",
+          "score": 87
+        }
+      ]
+    },
+    {
+      "speech_id": null,
+      "visual_id": "carrot-1",
+      "match_type": "visual_only",
+      "candidates": []
+    },
+    {
+      "speech_id": null,
+      "visual_id": "carrot-2",
+      "match_type": "visual_only",
+      "candidates": []
+    }
+  ],
+  "alignment_settings": {
+    "before_ms": 700,
+    "after_ms": 1000,
+    "min_score": 75,
+    "min_margin": 15
+  }
+}

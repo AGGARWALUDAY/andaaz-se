@@ -1,0 +1,9 @@
+{
+  "capture_sha256": "9e287dd98dcb3fdfe136da5cc7a86ec33577b7d709e41ff0a002c16af3c94498",
+  "rubric_sha256": "1d1b150f4a447cea4b3cf3d37d3c35a2a3eacfd5551ceba84b0e9720caffef56",
+  "matched_steps": [],
+  "useful_cue_steps": [],
+  "recovered_quantity_ids": [],
+  "unsupported_exact_quantities": [],
+  "unsupported_relative_estimates": []
+}

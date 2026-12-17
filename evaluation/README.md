@@ -107,3 +107,24 @@ The report includes both arms' scores, net changes in correct links, wrong or du
 Run `uv run --locked python -m unittest discover -s tests -p test_relook.py -v` to exercise the paired and three-arm scoring paths offline.
 
 See the [source annotation rubric and reviewed three-arm command](RUBRIC.md) and [demo and writeup draft](RELEASE.md).
+
+## Replay a saved three-arm fixture without media
+
+From the repository root, install the locked dependencies with `uv sync --locked --python 3.12`. In PowerShell run:
+
+```powershell
+$d = "evaluation/fixtures/clear"
+uv run --locked --offline python -m evaluation.comparison compare "$d/pack.json" "$d/labels.json" "$d/baseline.json" "$d/no-agent.json" "$d/upstream.json" --events "$d/events.json" --relook "$d/relook.json" --rubric "$d/rubric.json" --baseline-review "$d/baseline-review.json" --no-agent-review "$d/no-agent-review.json" --relook-review "$d/relook-review.json" --out fixture-report.json
+```
+
+Choose a new output filename for each replay. The regression test compares every field against [the saved report](fixtures/clear/expected.json). The inputs come from the clear-evidence scenario in `tests/test_relook.py`. The service response, annotations, event times, frame observations and semantic reviews are synthetic. The review rubric was prepared for this replay after inspecting the fixture. No human recording was reviewed.
+
+| Synthetic arm | Link precision | Link recall | Explicit abstentions / decisions | Timed / eligible cues | Useful / eligible cues | Matched / gold steps |
+| --- | --- | --- | --- | --- | --- | --- |
+| Truncated baseline | 0/0 | 0/4 | 0/0 | 0/1 | 0/1 | 0/5 |
+| No-agent | 3/3 | 3/4 | 1/4 | 1/1 | 0/1 | 4/5 |
+| Re-look | 4/4 | 4/4 | 0/4 | 1/1 | 0/1 | 4/5 |
+
+The baseline fixture deliberately ends at the token limit with no usable response. An empty denominator yields a null rate. Both structured arms proposed four cues. One fell inside the eligible window. The blank carrier supplies no useful visible cooking state. All three arms have zero stated amounts to recover and zero unsupported exact or relative claims. This scenario exercises empty quantity denominators. The separate comparison integration test exercises a missed stated amount and an unsupported claim.
+
+At 2200 ms the no-agent arm abstained between two candidate additions. Scripted inspection distinguished the carrot at 2400 ms from sugar at 2600 ms. Re-look fixed the link but retained the incorrect second “Add carrot” step. The replay records one resolved review, two tool calls, three scripted model calls and 47 ms of local re-look time. Actual AWS usage and billing are unavailable for this fixture. These counts describe one authored scenario and do not estimate performance on cooking recordings.
