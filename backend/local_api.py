@@ -1,0 +1,237 @@
+"""Loopback job API with a durable queue and a single local worker."""
+import argparse
+import json
+import logging
+import re
+import shutil
+import sqlite3
+import subprocess
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from backend.aws_adapter import AWSAdapter, ProcessingError
+from evaluation.annotations import source_metadata
+from evaluation.protocol import read
+from evaluation.run_alignment_fixture import run
+
+MAX_BYTES = 150 * 1024 * 1024
+JOB_PATH = re.compile(r"/api/jobs/([0-9a-f]{32})(?:/(recipe|media))?")
+
+
+class Jobs:
+    def __init__(self, root, adapter=None):
+        self.root = root
+        self.adapter = adapter
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.db = root / "jobs.sqlite"
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("""CREATE TABLE IF NOT EXISTS jobs (
+                id TEXT PRIMARY KEY, mode TEXT NOT NULL, status TEXT NOT NULL, error TEXT)""")
+            db.execute("UPDATE jobs SET status = 'queued' WHERE status = 'processing'")
+            pending = db.execute("SELECT id, mode FROM jobs WHERE status = 'queued'").fetchall()
+        for job, mode in pending:
+            self.pool.submit(self.process, job, mode)
+
+    def create(self, mode, source=None, length=0):
+        job = uuid.uuid4().hex
+        folder = self.root / job
+        folder.mkdir(mode=0o700)
+        if source is not None:
+            try:
+                with (folder / "source.mp4").open("xb") as target:
+                    while length:
+                        chunk = source.read(min(length, 65536))
+                        if not chunk:
+                            raise ValueError("incomplete upload")
+                        target.write(chunk)
+                        length -= len(chunk)
+            except (OSError, ValueError):
+                shutil.rmtree(folder)
+                raise
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("INSERT INTO jobs VALUES (?, ?, 'queued', NULL)", (job, mode))
+        self.pool.submit(self.process, job, mode)
+        return job
+
+    def set_state(self, job, status, error=None):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE jobs SET status = ?, error = ? WHERE id = ?", (status, error, job))
+
+    def get(self, job):
+        with closing(sqlite3.connect(self.db)) as db:
+            db.row_factory = sqlite3.Row
+            row = db.execute("SELECT * FROM jobs WHERE id = ?", (job,)).fetchone()
+        return dict(row) if row else None
+
+    def process(self, job, mode):
+        self.set_state(job, "processing")
+        folder = self.root / job
+        try:
+            if mode == "fixture":
+                output = folder / "fixture"
+                if output.exists():
+                    shutil.rmtree(output)
+                run(output)
+                self.set_state(job, "ready")
+                return
+            metadata = source_metadata(folder / "source.mp4")
+            if metadata["duration_ms"] > 300000:
+                self.set_state(job, "failed", "duration_limit")
+            elif self.adapter is None:
+                self.set_state(job, "failed", "aws_processing_unavailable")
+            else:
+                self.adapter.process(job, folder, metadata)
+                self.set_state(job, "ready")
+        except ProcessingError as error:
+            self.set_state(job, "failed", str(error))
+        except (ValueError, OSError, subprocess.SubprocessError, ArithmeticError, KeyError):
+            self.set_state(job, "failed", "fixture_failed" if mode == "fixture" else "invalid_media")
+        except Exception:
+            logging.exception("Local worker failed for job %s", job)
+            self.set_state(job, "failed", "processing_failed")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(30)
+
+    def send_body_headers(self, status, content_type, length, extra=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        for name, value in (extra or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+
+    def reply(self, status, body):
+        payload = json.dumps(body).encode()
+        self.send_body_headers(status, "application/json", len(payload))
+        self.wfile.write(payload)
+
+    def local_host(self):
+        return self.headers.get("Host", "").split(":")[0] in {"127.0.0.1", "localhost"}
+
+    def do_POST(self):
+        if not self.local_host():
+            return self.reply(403, {"error": "loopback_required"})
+        # Same-origin clients (including a dev proxy) only. Reject cross-origin browser writes.
+        origin = self.headers.get("Origin")
+        if origin and not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost)(?::[0-9]+)?", origin):
+            return self.reply(403, {"error": "cross_origin"})
+        if self.path == "/api/fixtures":
+            job = self.server.jobs.create("fixture")
+        elif self.path == "/api/jobs":
+            if self.headers.get_content_type() != "video/mp4":
+                return self.reply(415, {"error": "expected_mp4"})
+            length = self.headers.get("Content-Length", "")
+            if not length.isascii() or not length.isdecimal() or len(length) > 10:
+                return self.reply(411, {"error": "content_length_required"})
+            size = int(length)
+            if not 0 < size <= MAX_BYTES:
+                return self.reply(413, {"error": "upload_size_limit"})
+            try:
+                job = self.server.jobs.create("upload", self.rfile, size)
+            except (ValueError, TimeoutError):
+                return self.reply(400, {"error": "incomplete_upload"})
+        else:
+            return self.reply(404, {"error": "not_found"})
+        self.reply(202, {"id": job, "status_url": f"/api/jobs/{job}"})
+
+    def do_GET(self):
+        if not self.local_host():
+            return self.reply(403, {"error": "loopback_required"})
+        match = JOB_PATH.fullmatch(self.path)
+        jobs = self.server.jobs
+        row = jobs.get(match[1]) if match else None
+        if row is None:
+            return self.reply(404, {"error": "not_found"})
+        if match[2] is None:
+            return self.reply(200, row)
+        if row["status"] != "ready":
+            return self.reply(409, {"error": "recipe_unavailable"})
+        folder = jobs.root / match[1]
+        if row["mode"] == "fixture":
+            folder = folder / "fixture"
+        if match[2] == "media":
+            return self.serve_media(folder / ("fixture.mp4" if row["mode"] == "fixture" else "source.mp4"))
+        reviewed = folder / "relook.json"
+        snapshot = read(reviewed if reviewed.exists() else folder / "upstream.json")
+        self.reply(200, {"mode": row["mode"], "media_url": f"/api/jobs/{match[1]}/media",
+                         "recipe": snapshot["prediction"], "alignment": snapshot["alignment"]})
+
+    def serve_media(self, path):
+        size = path.stat().st_size
+        start, end, status = 0, size - 1, 200
+        extra = {"Accept-Ranges": "bytes"}
+        requested = self.headers.get("Range")
+        if requested is not None:
+            match = re.fullmatch(r"bytes=(\d{1,12})-(\d{0,12})", requested)
+            if match:
+                start = int(match[1])
+                end = min(int(match[2]), end) if match[2] else end
+            if not match or start > end:
+                self.send_body_headers(416, "video/mp4", 0, {"Content-Range": f"bytes */{size}"})
+                return
+            status = 206
+            extra["Content-Range"] = f"bytes {start}-{end}/{size}"
+        self.send_body_headers(status, "video/mp4", end - start + 1, extra)
+        with path.open("rb") as source:
+            source.seek(start)
+            remaining = end - start + 1
+            while remaining:
+                chunk = source.read(min(remaining, 65536))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--data", type=Path, default=Path("private/local-api"))
+    for name in ("aws-profile", "aws-region", "aws-bucket", "aws-prefix", "aws-model"):
+        parser.add_argument("--" + name)
+    parser.add_argument("--aws-max-calls", type=int, choices=range(2, 14), metavar="2–13")
+    parser.add_argument("--aws-evaluate", action="store_true")
+    args = parser.parse_args()
+    config = [args.aws_profile, args.aws_region, args.aws_bucket, args.aws_prefix,
+              args.aws_model, args.aws_max_calls]
+    adapter = None
+    if any(config) or args.aws_evaluate:
+        if not all(config) or not args.aws_prefix.strip("/"):
+            parser.error("all AWS settings and a nonempty private prefix are required")
+        import boto3
+        from botocore.config import Config
+
+        session = boto3.Session(profile_name=args.aws_profile, region_name=args.aws_region)
+        limits = Config(connect_timeout=5, read_timeout=60, retries={"total_max_attempts": 1})
+        relook_model = None
+        if args.aws_evaluate:
+            from strands.models import BedrockModel
+            relook_model = BedrockModel(boto_session=session, model_id=args.aws_model, streaming=False,
+                                        max_tokens=400, use_native_token_count=False,
+                                        boto_client_config=Config(connect_timeout=3, read_timeout=10,
+                                                                  retries={"total_max_attempts": 1}))
+        adapter = AWSAdapter(*(session.client(service, config=limits)
+                               for service in ("s3", "transcribe", "bedrock-runtime")),
+                             args.aws_bucket, args.aws_prefix, args.aws_region, args.aws_model,
+                             args.aws_max_calls, relook_model=relook_model, baseline=args.aws_evaluate)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        server.jobs = Jobs(args.data, adapter)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.jobs.pool.shutdown()
+
+
+if __name__ == "__main__":
+    main()

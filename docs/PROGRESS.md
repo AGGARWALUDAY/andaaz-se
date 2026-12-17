@@ -37,3 +37,19 @@ From revision `2df23c0`, added the bounded Strands tool loop and deterministic p
 ## Re-look arm evaluation
 
 From revision `8d704e1`, extended the evaluator with an optional re-look arm and paired gain reports. The fixture with two plausible carrot actions stayed at three of three annotated links in both arms, with one abstention each. The separate clear-evidence fixture added a fourth gold link. The no-agent arm recovered three of four links and abstained once. Re-look recovered four of four with zero abstentions and zero wrong links. Both fixtures ran through the scripted Strands loop and evaluator. The test verifies pairing, pooling, three-arm output and rejection of edited projections. Run `uv run --locked --offline python -m unittest discover -s tests -v`. See `tests/test_relook.py` and the [evaluation guide](../evaluation/README.md). These are synthetic regression results. Live footage and AWS execution remain pending.
+
+## Issue 1 local API and worker
+
+Added a loopback HTTP API and SQLite-backed single worker. The fixture endpoint runs the existing deterministic pipeline and serves recipe, source playback and evaluator artifacts. Uploads accept bounded MP4 bytes and validate locally. Live AWS execution remains pending and returns an explicit status. See the [shared API contract](API.md). The HTTP integration test exercises queue completion, timestamps, byte ranges, origin checks and invalid upload behavior.
+
+## Issue 1 AWS worker adapter
+
+Wired opt-in S3 upload, Hindi batch Transcribe, FFmpeg frame extraction and independent Bedrock extraction into the existing local worker. The mocked test exercises the actual worker and FFmpeg and verifies checkpoint reuse, timestamps and the no-agent result. See [the API contract](API.md) for launch settings. Live AWS calls, usable model outputs, consented recording and spend validation remain pending.
+
+## Issue 1 baseline and Strands inspection
+
+Added opt-in worker evaluation with `--aws-evaluate`. The worker captures the first baseline response for the frozen video and transcript, branches re-look from the no-agent snapshot, and stores private inspection frames and responses. The evaluator includes inspection calls in added usage. The integration test uses FFmpeg on the synthetic carrot fixture, mocked Bedrock responses and a scripted Strands model to verify the tool loop, abstention and artifact reuse. Live input, AWS access and the first consented run remain pending.
+
+## Issue 1 pre-action cue selection
+
+Added FFmpeg hard-cut detection, shot IDs and a deterministic timing and same-shot filter for Bedrock-proposed cues. The mocked AWS worker test uses a synthetic video with a detectable cut. It verifies that a same-shot earlier candidate is retained and that later and cross-cut candidates are omitted from the final recipe. Real-video cue usefulness and missed-cut behavior remain pending.
