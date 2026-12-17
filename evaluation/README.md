@@ -78,3 +78,13 @@ uv run --locked python -m evaluation.comparison no-agent pack.json upstream-copy
 ```
 
 The events artifact carries source-bound speech spans, visual intervals with observed frame IDs, frames with timestamps and shot IDs, settings, upstream usage, and a pipeline revision. The snapshot preserves candidate rankings, match types, source hashes and the recipe projection. Quantities remain unspecified in this first projection. A cue needs an observed pre-onset frame from the same shot. The stage depends on the truth of its extracted events and does not derive events from media.
+
+## Verify the Strands re-look offline
+
+```sh
+uv run --locked python -m unittest discover -s tests -p test_relook.py -v
+```
+
+The fixture drives the installed Strands agent loop with scripted model events. The real tool callbacks inspect two synthetic carrot candidates. Both remain plausible, so the re-look result records an abstention and the prediction stays identical to the no-agent arm. The validation test also submits a forced choice with those same observations, then repeats with distinguishing evidence.
+
+The asynchronous `backend.relook.run_relook` entry point takes the frozen pack and extracted events, an explicit Strands model and a session-bound inspector. The inspector receives time bounds, sampling interval, allowed visual IDs and a frame ceiling. It must return direct observations with new frame IDs and source times. The caller owns authorization, source-specific extraction and the provider retry and timeout configuration. The re-look snapshot records inspection calls, model turn counts, outcomes and elapsed time. Live dense extraction and Bedrock execution remain separate integration work.

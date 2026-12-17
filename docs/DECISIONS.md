@@ -63,3 +63,7 @@ Freeze a shared input fingerprint and use the first raw single-prompt response. 
 ## Deterministic no-agent alignment
 
 Use compatible normalized action and ingredient labels to generate candidates within directional time windows. Rank candidates using integer action, ingredient and temporal scores. Require both a minimum score and a margin. Reject conditional and negated speech as evidence of performed actions. Keep distinct action occurrences, allow multiple utterances per action and store unresolved and one-modality evidence. Keep timing and margin settings in the snapshot and tune them only on development footage. The first recipe projection renders observed descriptions and retains original wording with unspecified quantities. Stated quantities and relative estimates need their own verified extraction and validation before release.
+
+## Bounded Strands re-look
+
+Give the agent one uncertain speech event and its candidates per invocation. Two typed tools inspect a fixed source window and submit a proposal or abstention. Validate proposals outside the agent. A proposal needs inspected, source-timed evidence for the chosen ingredient and evidence that contradicts each rival. Keep the pre-relook prediction when these conditions fail. Use the installed SDK's invocation limits and application guards for time, calls, rounds and frames. The initial validator resolves ingredient ambiguity only. Repeated, equally plausible occurrences stay unresolved.

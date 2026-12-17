@@ -144,6 +144,10 @@ def validate_inputs(extraction, pack, protocol):
 
 
 def build_snapshot(pack, extracted):
+    return _project_snapshot(pack, extracted, {})
+
+
+def _project_snapshot(pack, extracted, reviewed_matches):
     protocol, fingerprint = verify_pack(pack)
     extraction = Extracted.model_validate(extracted)
     if extraction.protocol_sha256 != fingerprint:
@@ -155,6 +159,11 @@ def build_snapshot(pack, extracted):
     for item in speech:
         decision = align(item, visuals.values(), extraction.settings)
         decisions.append(decision)
+        if decision["match_type"] == "uncertain_match" and item.id in reviewed_matches:
+            accepted = next(row for row in decision["candidates"]
+                            if row["visual_id"] == reviewed_matches[item.id])
+            decision.update(visual_id=accepted["visual_id"], match_type=accepted["relation"],
+                            resolved_by="relook")
         visual_id = decision["visual_id"]
         if item.intent == "affirmed":
             links.append({"speech_ms": item.interval.start_ms,
