@@ -1,0 +1,17 @@
+# M0 progress
+
+## 17 December 2026, event kickoff
+
+Started the fresh local repository at approximately 12:36 IST. The verified kickoff time is after the event opening. The first implementation commit contains the locked environment, local annotation utility, offline checks and CI definition. No remote repository or hosted CI execution has been established.
+
+| Command | Observed outcome |
+| --- | --- |
+| `git -C andaaz-se init -b main` from the planning workspace | Initialized a fresh event repository. |
+| `UV_CACHE_DIR=/tmp/andaaz-m0-uv uv sync --python 3.12` | Downloaded public dependencies after the sandbox DNS restriction was cleared for this command. CPython 3.12.12, uv 0.12.10, boto3/botocore 1.45.2, Strands 1.70.0 and Pydantic 2.14.4. Artifact: `uv.lock`. |
+| `UV_CACHE_DIR=/tmp/andaaz-m0-uv uv run --locked --offline python -m unittest discover -s tests -v` | Four tests passed after correcting boto3 client cleanup. Covers SDK operation names and provider construction, delayed and unmatched observations, invalid labels, and the annotation CLI with temporary synthetic media. Artifact: `tests/test_m0.py`. |
+| `ffprobe -version` | FFmpeg/ffprobe n9.0.1 available. Actual phone-video timing and orientation still require a real recording. |
+| `uv run --locked python -c 'import boto3; print(len(boto3.Session().available_profiles))'` | Local SDK profile inventory returned zero. No account identity or service permission was verified. |
+
+**Live gate open.** The workspace contains no supplied cooking recording or gold labels. AWS identity, private bucket/prefix, usage and out-of-pocket caps, approved processing geography and consent scope are pending. No service calls, model outputs, baseline predictions, AWS usage measurements or benchmark scores have been recorded.
+
+**Next action.** Once a consented recording is supplied, prepare and check development annotations using the [README](../README.md). This can proceed independently of AWS access. With authorized access and a budget, verify identity and the chosen profile, then run private S3, Hindi batch transcription, Nova image/video, a Strands tool round-trip and the single-prompt baseline. Preserve private raw outputs and record redacted references, actual timings and measured usage here.

@@ -1,0 +1,13 @@
+[project]
+name = "andaaz-se"
+version = "0.1.0"
+description = "Evidence-linked cues from family cooking videos"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "boto3>=1.40,<2",
+    "pydantic>=2.4,<3",
+    "strands-agents>=1,<3",
+]
+
+[tool.uv]
+package = false
