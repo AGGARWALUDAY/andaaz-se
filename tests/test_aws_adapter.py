@@ -59,3 +59,56 @@ class AWSAdapterTests(unittest.TestCase):
             s3.put_object.assert_called_once()
             transcribe.start_transcription_job.assert_called_once()
             self.assertEqual(transcribe.start_transcription_job.call_args.kwargs["LanguageCode"], "hi-IN")
+
+    def test_worker_captures_baseline_and_inspects_real_fixture_frames_with_mocked_models(self):
+        from test_relook import ABSTAIN, END, ScriptedModel
+        from evaluation.arms import read_relook
+        from evaluation.run_alignment_fixture import run
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jobs = Jobs(root / "jobs")
+            jobs.pool.shutdown()
+            folder = jobs.root / "fixture-job"
+            run(folder)
+            (folder / "fixture.mp4").rename(folder / "source.mp4")
+            bedrock = Mock()
+            bedrock.meta.region_name = "fixture"
+            bedrock.meta.config.retries = {"total_max_attempts": 1}
+            baseline = {"stopReason": "max_tokens", "usage": {"inputTokens": 5, "outputTokens": 4}}
+
+            def converse(**kwargs):
+                content = kwargs["messages"][0]["content"]
+                if "video" in content[0]:
+                    return baseline
+                self.assertGreater(len(content[1]["image"]["source"]["bytes"]), 0)
+                key = content[0]["text"].split()[0]
+                return {"stopReason": "end_turn", "output": {"message": {
+                    "content": [{"text": json.dumps({key: "carrot"})}]}}}
+
+            bedrock.converse.side_effect = converse
+            model = ScriptedModel([
+                ("inspect_frames", {"start_ms": 2190, "end_ms": 2210, "interval_ms": 500}),
+                ("inspect_frames", {"start_ms": 2690, "end_ms": 2710, "interval_ms": 500}),
+                ABSTAIN, END,
+            ])
+            s3, transcribe = Mock(), Mock()
+            jobs.adapter = AWSAdapter(s3, transcribe, bedrock, "fixture", "private", "fixture", "fixture",
+                                      2, relook_model=model, baseline=True)
+            jobs.process("fixture-job", "upload")
+            pack, events = (read(folder / name) for name in ("pack.json", "events.json"))
+            upstream, relook = (read(folder / name) for name in ("upstream.json", "relook.json"))
+            self.assertEqual(read(folder / "baseline.json")["response"], baseline)
+            self.assertEqual(bedrock.converse.call_args_list[0].kwargs, pack["request"])
+            self.assertEqual(bedrock.converse.call_count, 3)
+            self.assertEqual(relook["prediction"], upstream["prediction"])
+            self.assertEqual(relook["inspection_model_calls"], 2)
+            outcome, = relook["relook_reviews"]
+            self.assertEqual(outcome["reason"], "ambiguous_after_inspection")
+            self.assertEqual([entry["frame_ids"] for entry in outcome["trace"][:2]],
+                             [["dense-1"], ["dense-2"]])
+            self.assertEqual(read_relook(pack, upstream, relook, events)[2]["abstained"], 1)
+            jobs.process("fixture-job", "upload")
+            self.assertEqual(bedrock.converse.call_count, 3)
+            s3.put_object.assert_not_called()
+            transcribe.start_transcription_job.assert_not_called()

@@ -36,4 +36,10 @@ The numeric option is a per-job Bedrock extraction call ceiling. Two allows one 
 
 The worker uploads under the job ID, requests Hindi batch transcription, and calls Bedrock independently for speech and visual events. It writes private raw responses, a frozen pack, event records and the no-agent snapshot in the job directory. Restart reuses completed captures and the Transcribe job name. A lost model response before checkpointing can still incur an extra request on restart. Examples of failed job codes are `aws_service_error`, `transcription_timeout`, `invalid_extraction` and `aws_config_changed`.
 
-The live adapter uses coarse frame observations. Cue selection across shots, automatic baseline capture and live Strands inspection remain pending. Mocked tests exercise service integration and do not establish model quality, permissions or real cost.
+The live adapter uses coarse frame observations. Cue selection across shots remains pending. Mocked tests exercise service integration and do not establish model quality, permissions or real cost.
+
+### Capture baseline and re-look
+
+Add `--aws-evaluate` to the approved AWS launch command to capture all three arms. The existing `--aws-max-calls` controls extraction only. Evaluation can add one baseline request, up to twelve Strands model turns and up to six frame-inspection model requests per upload. Include these calls in your budget before enabling the flag. The baseline sends the full private source MP4 and the same transcript used for extraction.
+
+The private job folder contains `baseline.json` (or `baseline-error.json` for a service failure), `no-agent.json`, `relook.json` and the original `events.json`. Actual inspected JPEGs and raw inspection observations are saved in `inspection/`. The recipe route serves the reviewed projection when available. Use the [evaluation guide](../evaluation/README.md) to score the saved captures. The evaluator includes the dense inspection requests in re-look call totals.

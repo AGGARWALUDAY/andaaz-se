@@ -45,3 +45,7 @@ Added a loopback HTTP API and SQLite-backed single worker. The fixture endpoint 
 ## Issue 1 AWS worker adapter
 
 Wired opt-in S3 upload, Hindi batch Transcribe, FFmpeg frame extraction and independent Bedrock extraction into the existing local worker. The mocked test exercises the actual worker and FFmpeg and verifies checkpoint reuse, timestamps and the no-agent result. See [the API contract](API.md) for launch settings. Live AWS calls, usable model outputs, consented recording and spend validation remain pending.
+
+## Issue 1 baseline and Strands inspection
+
+Added opt-in worker evaluation with `--aws-evaluate`. The worker captures the first baseline response for the frozen video and transcript, branches re-look from the no-agent snapshot, and stores private inspection frames and responses. The evaluator includes inspection calls in added usage. The integration test uses FFmpeg on the synthetic carrot fixture, mocked Bedrock responses and a scripted Strands model to verify the tool loop, abstention and artifact reuse. Live input, AWS access and the first consented run remain pending.

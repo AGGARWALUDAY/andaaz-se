@@ -20,6 +20,7 @@ MAX_FRAMES = 24
 MAX_MODEL_CALLS = 4
 MAX_TOOL_CALLS = 5
 MIN_INTERVAL_MS = 500
+INSPECTION_MARGIN_MS = 250
 CASE_TIMEOUT_SECONDS = 20
 INVOCATION_LIMITS = {"turns": MAX_MODEL_CALLS, "total_tokens": 16_000, "output_tokens": 1_500}
 
@@ -67,7 +68,8 @@ async def review_event(model, inspect, speech, candidates, duration_ms, existing
             if len(parsed) > limit or len(observations) != len(parsed) or any(
                 (row.frame_id in existing_frame_ids or row.frame_id in observed or row.visual_id not in by_id
                  or not start_ms <= row.timestamp_ms <= end_ms
-                 or not by_id[row.visual_id].interval.start_ms <= row.timestamp_ms <= by_id[row.visual_id].interval.end_ms)
+                 or not by_id[row.visual_id].interval.start_ms - INSPECTION_MARGIN_MS
+                    <= row.timestamp_ms <= by_id[row.visual_id].interval.end_ms + INSPECTION_MARGIN_MS)
                 for row in observations.values()
             ):
                 raise ValueError("invalid inspection evidence")
@@ -182,5 +184,5 @@ async def run_relook(pack, events, model, inspect):
             "relook_elapsed_ms": round((time.monotonic() - started) * 1000),
             "relook_settings": {"revision": "ingredient-evidence-v1", "max_cases": MAX_CASES,
                                 "max_rounds": MAX_ROUNDS, "max_frames": MAX_FRAMES,
-                                "min_interval_ms": MIN_INTERVAL_MS, "max_tool_calls": MAX_TOOL_CALLS,
+                                "min_interval_ms": MIN_INTERVAL_MS, "inspection_margin_ms": INSPECTION_MARGIN_MS, "max_tool_calls": MAX_TOOL_CALLS,
                                 "timeout_seconds": CASE_TIMEOUT_SECONDS, "limits": INVOCATION_LIMITS}}
