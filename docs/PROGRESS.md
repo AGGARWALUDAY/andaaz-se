@@ -38,6 +38,26 @@ From revision `2df23c0`, added the bounded Strands tool loop and deterministic p
 
 From revision `8d704e1`, extended the evaluator with an optional re-look arm and paired gain reports. The fixture with two plausible carrot actions stayed at three of three annotated links in both arms, with one abstention each. The separate clear-evidence fixture added a fourth gold link. The no-agent arm recovered three of four links and abstained once. Re-look recovered four of four with zero abstentions and zero wrong links. Both fixtures ran through the scripted Strands loop and evaluator. The test verifies pairing, pooling, three-arm output and rejection of edited projections. Run `uv run --locked --offline python -m unittest discover -s tests -v`. See `tests/test_relook.py` and the [evaluation guide](../evaluation/README.md). These are synthetic regression results. Live footage and AWS execution remain pending.
 
+## Issue 3 · Independent evaluation and release preparation
+
+At revision `4257640`, the source annotation procedure and fully reviewed three-arm replay command are in [the rubric](../evaluation/RUBRIC.md). The [release draft](../evaluation/RELEASE.md) identifies the shots, evidence and permissions needed for a 2:50 edit. No recording was supplied for this milestone. Zero real recordings have been evaluated here. No real failure case, measured AWS usage, excerpt clearance or signed-out demo check is available.
+
+Fresh local checkout from PowerShell:
+
+```powershell
+git clone --quiet --no-local --branch codex/issue-3-evaluation-release . "$env:TEMP/andaaz-issue3-4257640"
+Set-Location "$env:TEMP/andaaz-issue3-4257640"
+git rev-parse HEAD
+git status --porcelain
+git diff --check HEAD^ HEAD
+git diff --exit-code HEAD^ HEAD -- backend 'evaluation/*.py' tests .github/workflows pyproject.toml uv.lock
+uv run --offline --locked python -m unittest discover -s tests -v
+```
+
+The clean checkout resolved to `4257640b7f32a81340f9dbff8dd8adee3f397dc1`. The status and diff checks passed. The offline test command stopped before discovery because this Windows host lacked Python 3.12. The unchanged evaluator, fixtures and lockfile passed the [base revision's CI workflow](https://github.com/Dewolf1/andaaz-se/actions/runs/50050362493) at `459610e`. The [PR workflow at 4257640](https://github.com/Dewolf1/andaaz-se/actions/runs/50053538262) reported `action_required`. These checks concern synthetic fixtures only.
+
+Next, obtain the private consented development source, label and freeze it before opening predictions, and reserve separate recordings if available. The AWS owner supplies the saved captures and usage. The UI owner supplies the source-linked workflow. Confirm excerpt permissions with Dewolf1 before editing the public demo.
+
 ## Issue 1 local API and worker
 
 Added a loopback HTTP API and SQLite-backed single worker. The fixture endpoint runs the existing deterministic pipeline and serves recipe, source playback and evaluator artifacts. Uploads accept bounded MP4 bytes and validate locally. Live AWS execution remains pending and returns an explicit status. See the [shared API contract](API.md). The HTTP integration test exercises queue completion, timestamps, byte ranges, origin checks and invalid upload behavior.

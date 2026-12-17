@@ -105,3 +105,5 @@ Use `-` in the baseline position for a paired no-agent/re-look report when there
 The report includes both arms' scores, net changes in correct links, wrong or duplicate links, abstentions and cue windows hit, and the added review counts, model calls and elapsed time. Token totals for the added work remain unknown. For human scoring, pass a review for every included arm, including `--relook-review`. Pool only reports that use the same arms and frozen settings. The two synthetic carrot variants reuse the same carrier recording and should be inspected as separate scenarios.
 
 Run `uv run --locked python -m unittest discover -s tests -p test_relook.py -v` to exercise the paired and three-arm scoring paths offline.
+
+See the [source annotation rubric and reviewed three-arm command](RUBRIC.md) and [demo and writeup draft](RELEASE.md).
