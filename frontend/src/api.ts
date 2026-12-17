@@ -1,0 +1,102 @@
+type Time = number | null;
+export type Step = {
+  instruction: string;
+  speech_ms: Time;
+  action_ms: Time;
+  cue_ms: Time;
+  cue_description: string | null;
+  cue_image_url?: string | null;
+};
+type Ingredient = {
+  name: string;
+  original_phrase: string | null;
+  quantity_status: "stated" | "unspecified" | "relative_estimate";
+  quantity_text: string | null;
+  relative_reference: string | null;
+  speech_ms: Time;
+  visual_ms: Time;
+};
+export type Result = {
+  mode: "fixture" | "upload";
+  media_url: string;
+  recipe: {
+    title: string;
+    steps: Step[];
+    ingredients: Ingredient[];
+    uncertainties: string[];
+  };
+  alignment: { match_type: string }[];
+};
+export type RequestJob = { file?: File; key?: string; url?: string };
+const errors: Record<string, string> = {
+  aws_processing_unavailable:
+    "Cloud processing is off. The worker cannot extract a recipe from this upload.",
+  invalid_media: "Choose a playable MP4 up to five minutes long.",
+  upload_size_limit: "Choose an MP4 up to 150 MiB.",
+  expected_mp4: "Choose an MP4 video.",
+  not_found: "This job is no longer available.",
+};
+async function request<T>(
+  url: string,
+  signal: AbortSignal,
+  options?: RequestInit,
+): Promise<T> {
+  const response = await fetch(url, {
+    ...options,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data)
+    throw new Error(
+      errors[data?.error] ??
+        data?.error ??
+        "Check that the local worker is running.",
+    );
+  return data;
+}
+export async function run(
+  job: RequestJob,
+  signal: AbortSignal,
+  update: (message: string) => void,
+) {
+  const { file, key } = job;
+  if (!job.url) {
+    const created = await request<{ status_url: string }>(
+      file ? "/api/jobs" : "/api/fixtures",
+      signal,
+      {
+        method: "POST",
+        body: file,
+        headers: file
+          ? { "Content-Type": "video/mp4", "Idempotency-Key": key! }
+          : undefined,
+      },
+    );
+    job.url = created.status_url;
+  }
+  while (!signal.aborted) {
+    const state = await request<{ status: string; error: string }>(
+      job.url,
+      signal,
+    );
+    if (state.status === "failed")
+      throw new Error(
+        errors[state.error] ?? state.error ?? "Processing failed.",
+      );
+    if (state.status === "ready") {
+      const data = await request<Result>(job.url + "/recipe", signal);
+      if (data.mode !== (file ? "upload" : "fixture"))
+        throw new Error("Unexpected recipe source.");
+      if (!data.recipe.steps.length)
+        throw new Error("No cooking steps were found.");
+      return data;
+    }
+    if (!["queued", "processing"].includes(state.status))
+      throw new Error("Unknown worker status.");
+    update(
+      state.status === "queued" ? "Queued for processing" : "Processing video",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 850));
+  }
+  throw signal.reason;
+}
