@@ -93,7 +93,10 @@ def read_relook(pack, upstream, snapshot, events):
             or snapshot["uninspected_cases"] != len(eligible - seen)):
         raise ValueError("inconsistent re-look counters")
     prediction = Prediction.model_validate(snapshot["prediction"]).model_dump()
-    delta = Usage(elapsed_ms=snapshot["relook_elapsed_ms"], model_calls=calls,
+    inspection_calls = snapshot.get("inspection_model_calls", 0)
+    if type(inspection_calls) is not int or not 0 <= inspection_calls <= sum(row.tool_calls for row in reviews):
+        raise ValueError("invalid inspection model call count")
+    delta = Usage(elapsed_ms=snapshot["relook_elapsed_ms"], model_calls=calls + inspection_calls,
                   input_tokens=None, output_tokens=None)
     return prediction, delta, {"reviewed": len(reviews), "resolved": len(resolved),
                                "abstained": len(reviews) - len(resolved),

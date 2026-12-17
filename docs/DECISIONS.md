@@ -71,3 +71,7 @@ Give the agent one uncertain speech event and its candidates per invocation. Two
 ## Paired re-look scoring
 
 Bind the re-look snapshot to the canonical pre-relook hash and unchanged extraction metadata. Rebuild both projections from the saved source events and recorded resolutions before scoring. Keep baseline optional for the paired ablation so a missing baseline can stay absent. Group pooled reports by arm set and re-look settings. Report agent decisions separately from changes in correct and wrong links so a validated proposal still needs ground-truth scoring.
+
+## Local job API contract
+
+Keep the first API loopback-only and use a development proxy for the frontend. Persist status in SQLite and store job artifacts under the private directory. Use one worker and restart interrupted jobs from the beginning. Put the synthetic fixture behind a separate endpoint so an uploaded recording cannot silently return fixture data.

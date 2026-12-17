@@ -57,3 +57,27 @@ uv run --offline --locked python -m unittest discover -s tests -v
 The clean checkout resolved to `4257640b7f32a81340f9dbff8dd8adee3f397dc1`. The status and diff checks passed. The offline test command stopped before discovery because this Windows host lacked Python 3.12. The unchanged evaluator, fixtures and lockfile passed the [base revision's CI workflow](https://github.com/Dewolf1/andaaz-se/actions/runs/50050362493) at `459610e`. The [PR workflow at 4257640](https://github.com/Dewolf1/andaaz-se/actions/runs/50053538262) reported `action_required`. These checks concern synthetic fixtures only.
 
 Next, obtain the private consented development source, label and freeze it before opening predictions, and reserve separate recordings if available. The AWS owner supplies the saved captures and usage. The UI owner supplies the source-linked workflow. Confirm excerpt permissions with Dewolf1 before editing the public demo.
+
+## Issue 1 local API and worker
+
+Added a loopback HTTP API and SQLite-backed single worker. The fixture endpoint runs the existing deterministic pipeline and serves recipe, source playback and evaluator artifacts. Uploads accept bounded MP4 bytes and validate locally. Live AWS execution remains pending and returns an explicit status. See the [shared API contract](API.md). The HTTP integration test exercises queue completion, timestamps, byte ranges, origin checks and invalid upload behavior.
+
+## Issue 1 AWS worker adapter
+
+Wired opt-in S3 upload, Hindi batch Transcribe, FFmpeg frame extraction and independent Bedrock extraction into the existing local worker. The mocked test exercises the actual worker and FFmpeg and verifies checkpoint reuse, timestamps and the no-agent result. See [the API contract](API.md) for launch settings. Live AWS calls, usable model outputs, consented recording and spend validation remain pending.
+
+## Issue 1 baseline and Strands inspection
+
+Added opt-in worker evaluation with `--aws-evaluate`. The worker captures the first baseline response for the frozen video and transcript, branches re-look from the no-agent snapshot, and stores private inspection frames and responses. The evaluator includes inspection calls in added usage. The integration test uses FFmpeg on the synthetic carrot fixture, mocked Bedrock responses and a scripted Strands model to verify the tool loop, abstention and artifact reuse. Live input, AWS access and the first consented run remain pending.
+
+## Issue 1 pre-action cue selection
+
+Added FFmpeg hard-cut detection, shot IDs and a deterministic timing and same-shot filter for Bedrock-proposed cues. The mocked AWS worker test uses a synthetic video with a detectable cut. It verifies that a same-shot earlier candidate is retained and that later and cross-cut candidates are omitted from the final recipe. Real-video cue usefulness and missed-cut behavior remain pending.
+
+## Issue 1 upload retry safety
+
+Added optional upload idempotency keys to the shared API. SQLite maps each key and source digest to one job using the same transaction that queues it. Offline integration tests cover HTTP replay and conflicts, concurrent retries and reuse after worker restart. Live AWS execution remains pending.
+
+## Issue 1 cue images in the local API
+
+Added nullable cue image URLs to served recipe steps and a job-scoped JPEG route. The offline HTTP test fetches the synthetic cue and verifies null and 404 behavior for unavailable cues. The mocked AWS worker test checks that image lookup returns the actual selected sampled JPEG. Saved evaluation artifacts retain their original schema.
